@@ -95,21 +95,31 @@ flowchart LR
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/onboarding.png" alt="Sangeetham Operator onboarding — choose English or Tamil" width="460">
+  <img src="docs/screenshots/02-operator-desk.png" alt="Sangeetham Operator Desk with 4,019 songs, 31 video backgrounds, live Tamil lyrics preview, and slide deck" width="820">
+</p>
+
+<p align="center">
+  <sub><b>Operator Desk (<code>/operator</code>)</b> — 4,019 unique songs, 31 looping video backgrounds, live Tamil preview, slide deck, and controls</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/03-operator-search.png" alt="Instant Tamil FTS5 search dropdown in Sangeetham Operator Desk" width="540">
   &nbsp;
-  <img src="docs/screenshots/remote.png" alt="Sangeetham Mobile Remote — enter 4-letter pairing code" width="180">
+  <img src="docs/screenshots/05-remote-mobile.png" alt="Sangeetham Mobile Remote — enter 4-letter pairing code" width="160">
 </p>
 
 <p align="center">
-  <sub><b>Left:</b> Operator Desk first-launch language selector (English / தமிழ்) &nbsp;|&nbsp; <b>Right:</b> Mobile Remote pairing over local Wi-Fi</sub>
+  <sub><b>Left:</b> Instant Tamil FTS5 search (<code>கிருபை</code>) &nbsp;|&nbsp; <b>Right:</b> Mobile Remote pairing over local Wi-Fi (<code>/remote</code>)</sub>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/display.png" alt="Sangeetham HDMI Display view" width="660">
+  <img src="docs/screenshots/01-onboarding.png" alt="Sangeetham first-launch language selector (English / தமிழ்)" width="400">
+  &nbsp;
+  <img src="docs/screenshots/06-api-docs.png" alt="Sangeetham FastAPI OpenAPI docs" width="380">
 </p>
 
 <p align="center">
-  <sub>Fullscreen HDMI Display output (<code>/display</code>) — stays synced live over WebSocket</sub>
+  <sub><b>Left:</b> First-launch onboarding (English / தமிழ்) &nbsp;|&nbsp; <b>Right:</b> Interactive OpenAPI / Swagger docs (<code>/api/docs</code>)</sub>
 </p>
 
 ---

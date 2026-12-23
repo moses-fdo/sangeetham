@@ -19,7 +19,8 @@ export async function fetchSongs(query = ""): Promise<SongSummary[]> {
   const qs = query ? `?q=${encodeURIComponent(query)}` : "";
   const res = await fetch(`/api/v1/songs${qs}`);
   if (!res.ok) throw new Error(`Failed to load songs (${res.status})`);
-  return res.json();
+  const data = await res.json();
+  return Array.isArray(data) ? data : (data.items ?? []);
 }
 
 export async function fetchState(): Promise<Record<string, unknown>> {
@@ -31,7 +32,8 @@ export async function fetchState(): Promise<Record<string, unknown>> {
 export async function fetchBackgrounds(): Promise<BackgroundItem[]> {
   const res = await fetch("/api/v1/backgrounds");
   if (!res.ok) throw new Error(`Failed to load backgrounds (${res.status})`);
-  return res.json();
+  const data = await res.json();
+  return Array.isArray(data) ? data : (data.items ?? []);
 }
 
 export function announceLive(message: string): void {

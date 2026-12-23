@@ -330,59 +330,93 @@ async def post_command(request: Request) -> JSONResponse:
 @app.get("/api/v1/songs")
 async def list_songs(
     q: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
+    lang: str | None = Query(default=None),
+    category: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=10000),
     offset: int = Query(default=0, ge=0),
 ) -> JSONResponse:
     conn = _get_conn()
+    lang_filter = lang.strip().lower() if lang and lang.strip().lower() not in ("all", "") else None
     if q and q.strip():
         norm_q = normalize_key(q.strip())
         words = [w for w in norm_q.split() if len(w) >= 2]
         if words and fts5_available(conn):
             try:
                 and_expr = " AND ".join(f'"{w}"' for w in words[:3])
-                rows = conn.execute(
-                    """
-                    SELECT s.id, s.title, s.language, s.license_status,
-                           s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key
-                    FROM songs s
-                    JOIN songs_fts f ON f.song_id = s.id
-                    WHERE songs_fts MATCH ?
-                    ORDER BY bm25(songs_fts)
-                    LIMIT ? OFFSET ?
-                    """,
-                    (and_expr, limit, offset),
-                ).fetchall()
+                if lang_filter:
+                    rows = conn.execute(
+                        """
+                        SELECT s.id, s.title, s.language, s.license_status,
+                               s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key
+                        FROM songs s
+                        JOIN songs_fts f ON f.song_id = s.id
+                        WHERE songs_fts MATCH ? AND s.language = ?
+                        ORDER BY bm25(songs_fts)
+                        LIMIT ? OFFSET ?
+                        """,
+                        (and_expr, lang_filter, limit, offset),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        """
+                        SELECT s.id, s.title, s.language, s.license_status,
+                               s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key
+                        FROM songs s
+                        JOIN songs_fts f ON f.song_id = s.id
+                        WHERE songs_fts MATCH ?
+                        ORDER BY bm25(songs_fts)
+                        LIMIT ? OFFSET ?
+                        """,
+                        (and_expr, limit, offset),
+                    ).fetchall()
             except Exception:
                 rows = conn.execute(
                     "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs ORDER BY title ASC LIMIT ? OFFSET ?",
                     (limit, offset),
                 ).fetchall()
         else:
-            rows = conn.execute(
-                "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE title_normalized LIKE ? OR keywords_normalized LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?",
-                (f"%{norm_q}%", f"%{norm_q}%", limit, offset),
-            ).fetchall()
+            if lang_filter:
+                rows = conn.execute(
+                    "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE (title_normalized LIKE ? OR keywords_normalized LIKE ?) AND language = ? ORDER BY title ASC LIMIT ? OFFSET ?",
+                    (f"%{norm_q}%", f"%{norm_q}%", lang_filter, limit, offset),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE title_normalized LIKE ? OR keywords_normalized LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?",
+                    (f"%{norm_q}%", f"%{norm_q}%", limit, offset),
+                ).fetchall()
     else:
-        rows = conn.execute(
-            "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs ORDER BY title ASC LIMIT ? OFFSET ?",
-            (limit, offset),
-        ).fetchall()
+        if lang_filter:
+            rows = conn.execute(
+                "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE language = ? ORDER BY title ASC LIMIT ? OFFSET ?",
+                (lang_filter, limit, offset),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs ORDER BY title ASC LIMIT ? OFFSET ?",
+                (limit, offset),
+            ).fetchall()
 
-    return JSONResponse(
-        [
-            {
-                "id": r["id"],
-                "title": r["title"],
-                "language": r["language"],
-                "license_status": r["license_status"],
-                "default_arrangement": parse_json_list(r["default_arrangement"]),
-                "tempo_bpm": r["tempo_bpm"],
-                "time_signature": r["time_signature"],
-                "musical_key": r["musical_key"],
-            }
-            for r in rows
-        ]
-    )
+    total_count = conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0]
+    items = [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "language": r["language"],
+            "license_status": r["license_status"],
+            "default_arrangement": parse_json_list(r["default_arrangement"]),
+            "tempo_bpm": r["tempo_bpm"],
+            "time_signature": r["time_signature"],
+            "musical_key": r["musical_key"],
+        }
+        for r in rows
+    ]
+    return JSONResponse({"items": items, "total_count": int(total_count)})
+
+
+@app.get("/api/v1/songs/categories")
+async def list_song_categories() -> JSONResponse:
+    return JSONResponse(["all"])
 
 
 @app.get("/api/v1/songs/{song_id}")
@@ -605,6 +639,21 @@ async def list_services() -> JSONResponse:
     return JSONResponse([dict(r) for r in rows])
 
 
+@app.get("/api/v1/services/active")
+async def get_active_service() -> JSONResponse:
+    conn = _get_conn()
+    row = conn.execute(
+        "SELECT id, name, service_date, status, created_at FROM services WHERE status = 'active' ORDER BY created_at DESC LIMIT 1"
+    ).fetchone()
+    if not row:
+        row = conn.execute(
+            "SELECT id, name, service_date, status, created_at FROM services ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="no_active_service")
+    return JSONResponse(dict(row))
+
+
 @app.post("/api/v1/services")
 async def create_service(request: Request) -> JSONResponse:
     body = await request.json()
@@ -709,6 +758,39 @@ async def list_translations() -> JSONResponse:
         "SELECT id, code, name, language, license_status FROM bible_translations ORDER BY name ASC"
     ).fetchall()
     return JSONResponse([dict(r) for r in rows])
+
+
+@app.get("/api/v1/bible/books")
+async def list_books_query(translation: str = Query(default="TA")) -> JSONResponse:
+    return await list_books(translation)
+
+
+@app.get("/api/v1/bible/passage")
+async def get_passage_query(
+    translation: str = Query(default="TA"),
+    book: int = Query(default=19),
+    chapter: int = Query(default=23),
+) -> JSONResponse:
+    conn = _get_conn()
+    rows = conn.execute(
+        """
+        SELECT v.verse, v.text, v.book_name
+        FROM bible_verses v
+        JOIN bible_translations t ON t.id = v.translation_id
+        WHERE UPPER(t.code) = UPPER(?) AND v.book_number = ? AND v.chapter = ?
+        ORDER BY v.verse ASC
+        """,
+        (translation, book, chapter),
+    ).fetchall()
+    return JSONResponse(
+        {
+            "translation": translation,
+            "book_number": book,
+            "book_name": rows[0]["book_name"] if rows else "",
+            "chapter": chapter,
+            "verses": [{"verse": r["verse"], "text": r["text"]} for r in rows],
+        }
+    )
 
 
 @app.get("/api/v1/bible/{translation_code}/books")
@@ -928,6 +1010,25 @@ async def get_audio_devices() -> JSONResponse:
     return JSONResponse(list_input_devices())
 
 
+@app.get("/api/v1/audio/routing")
+async def get_audio_routing() -> JSONResponse:
+    st = _get_audio_engine().status()
+    return JSONResponse({"active_source": "lead", "sources": ["lead", "backup", "pastor"], "configured": bool(st.get("configured")), "status": st})
+
+
+@app.put("/api/v1/audio/routing")
+async def update_audio_routing(request: Request) -> JSONResponse:
+    body = await request.json()
+    engine = _get_audio_engine()
+    if body.get("api_key"):
+        from .db import set_setting
+        api_key = str(body["api_key"]).strip()
+        set_setting(_get_conn(), "sarvam_api_key", api_key)
+        engine.configure(api_key=api_key)
+    st = engine.status()
+    return JSONResponse({"ok": True, "active_source": body.get("active_source", "lead"), "configured": bool(st.get("configured")), "status": st})
+
+
 @app.get("/api/v1/audio/status")
 async def get_audio_status() -> JSONResponse:
     return JSONResponse(_get_audio_engine().status())
@@ -1035,6 +1136,7 @@ async def save_settings(request: Request) -> JSONResponse:
 
 
 @app.get("/api/v1/voice_aliases")
+@app.get("/api/v1/aliases")
 async def list_voice_aliases() -> JSONResponse:
     conn = _get_conn()
     rows = conn.execute(
@@ -1083,7 +1185,16 @@ async def delete_voice_alias(alias_id: str) -> JSONResponse:
 
 @app.get("/api/v1/backgrounds")
 async def get_backgrounds() -> JSONResponse:
-    return JSONResponse(list_backgrounds())
+    items = list_backgrounds()
+    videos = sum(1 for it in items if it.get("kind") == "video")
+    photos = sum(1 for it in items if it.get("kind") == "photo")
+    return JSONResponse({"items": items, "videos": videos, "photos": photos})
+
+
+@app.get("/api/v1/backgrounds/folders")
+@app.get("/api/v1/backgrounds/folders/")
+async def get_background_folders() -> JSONResponse:
+    return JSONResponse({"items": get_extra_bg_folders()})
 
 
 @app.get("/api/v1/backgrounds/recommended-sizes")
@@ -1092,6 +1203,7 @@ async def get_background_recommended_sizes() -> JSONResponse:
 
 
 @app.get("/api/v1/backgrounds/random")
+@app.post("/api/v1/backgrounds/random")
 async def get_random_background(exclude: str | None = Query(default=None)) -> JSONResponse:
     item = pick_random_background(exclude_url=exclude or "")
     if not item:
