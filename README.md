@@ -1,146 +1,209 @@
-# Sangeetham
+<h1 align="center">Sangeetham</h1>
 
-**Real-time Tamil Lyrics, Tanglish Transliteration & Scripture Projection Sync**
+<p align="center">
+  <img src="https://img.shields.io/badge/version-0.3.0-ffb400" alt="Version 0.3.0">
+  <img src="https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white" alt="Python 3.14">
+  <img src="https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black" alt="React + Vite">
+  <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=black" alt="Tauri v2">
+  <img src="https://img.shields.io/badge/Windows-10%2F11-0078D4?logo=windows&logoColor=white" alt="Windows">
+</p>
 
-Sangeetham is a local-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song & Bible database, real-time WebSocket projection sync across Operator/Display/Remote views, multi-monitor HDMI output, optional live voice/lyric tracking, custom Tamil font support, and motion/photo background optimization.
+<p align="center"><b>Real-time Tamil Lyrics, Tanglish Transliteration &amp; Scripture Projection Sync.</b></p>
 
----
-
-## Key Features
-
-- **Multi-screen live sync:** Real-time WebSocket synchronization between:
-  - `/operator` — Control desk for searching, queuing, projecting, and adjusting display output
-  - `/display` — Clean fullscreen stage/projector view (auto-opens on a second HDMI monitor via desktop launcher)
-  - `/remote` — Phone/tablet companion over local Wi-Fi
-  - `/pairing` — LAN session pairing & code rotation
-- **Fast Tamil + Tanglish + English search:** SQLite FTS5 trigram indexing over **4,019 unique songs** (`108,000+` lyric lines) and multilingual Bible translations.
-- **Song & PPTX import/export:** Import PowerPoint decks (`pptx_import.py`) and structured text songs (`song_format.py`), export back cleanly.
-- **Optional live recognition:**
-  - Offline-safe local CTC forced alignment (`ctc_aligner.py`) + Chroma/PPG Online DTW (`online_dtw.py`)
-  - Optional Sarvam AI cloud speech-to-text adapter (`cloud_asr.py`, `sarvam_audio.py`) — off unless you supply your own API key
-- **Tamil Font Pack support:** Scans and serves Tamil `.ttf`/`.otf` fonts from `Tamil Font pack/` with glyph coverage detection.
-- **Background media optimization:** Serves photos & looping videos from `backgrounds/` (plus custom extra folders) with Pillow resizing, EXIF auto-rotation, optional WebP conversion (`?max_width=&max_height=&format=webp`), validation, and `Cache-Control: public, max-age=86400`.
-- **Frameless desktop launcher:** `backend/desktop_launcher.py` launches the operator console frameless (`frameless=True`) and auto-detects a secondary HDMI display via `webview.screens`.
-- **Privacy & data portability:**
-  - 100% local SQLite database (`backend/data/sangeetham.db`)
-  - Backup export (`GET /api/v1/admin/export-db`)
-  - Settings/voice-alias export & import (`GET /api/v1/admin/export-settings`, `POST /api/v1/admin/import-settings`) — **never exports API keys**
-  - Explicit-confirmation wipe (`POST /api/v1/admin/delete-all-data` with `{"confirm": "DELETE_ALL_DATA"}`)
-  - Local opt-in event logging (`POST /api/v1/events`, disabled by default — no external analytics)
-- **Security headers & standardized errors:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, and uniform `{ok, error: {code, message}, detail}` API error responses.
+Sangeetham is a local-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**4,019+ unique songs**), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, Tamil font pack management, optimized looping backgrounds, and optional live voice/lyric tracking — all running locally on your machine by default.
 
 ---
 
-## Architecture
+## Install
 
-```text
-sangeetham/
-├── backend/
-│   ├── app/
-│   │   ├── main.py              # FastAPI routes, WebSockets, middleware, SPA serving
-│   │   ├── config.py            # Paths, ports, env vars (SANGEETHAM_*)
-│   │   ├── db.py                # SQLite schema, FTS5 indexing, settings, analytics table
-│   │   ├── state.py             # SessionManager & live broadcast snapshots
-│   │   ├── normalization.py     # Tamil Unicode cleaning, transliteration, fuzzy scoring
-│   │   ├── reference_parser.py  # Tamil/English Bible reference parser + custom aliases
-│   │   ├── recognition.py       # Constrained song alignment & transcript processing
-│   │   ├── ctc_aligner.py       # Local CTC forced alignment utilities
-│   │   ├── online_dtw.py        # Causal PPG + Chroma Online DTW tracker
-│   │   ├── cloud_asr.py         # Optional Sarvam AI REST client
-│   │   ├── sarvam_audio.py      # Live audio capture & telemetry
-│   │   ├── offline_audio.py     # Offline audio pipeline
-│   │   ├── backgrounds.py       # Media listing, validation, Pillow optimization
-│   │   ├── fonts.py             # Tamil TTF/OTF discovery & serving
-│   │   ├── pptx_import.py       # PowerPoint song importer
-│   │   ├── song_format.py       # Structured song parser & exporter
-│   │   ├── seed.py              # Initial sample fixtures
-│   │   └── updater.py           # GitHub release update checker
-│   ├── tests/
-│   │   └── test_roadmap_api.py  # API, security, media, portability & analytics tests
-│   └── desktop_launcher.py      # Frameless WebView2 launcher + HDMI auto-detection
-├── frontend/
-│   └── dist/                    # Pre-built React SPA + roadmap accessibility CSS/meta patch
-├── docs/                        # Reference materials (gitignored if large)
-├── backgrounds/                 # Local video/photo loops (gitignored)
-├── Tamil Font pack/             # Local Tamil font collection (gitignored)
-└── exports/                     # Exported song catalogs (gitignored)
-```
+> **Security:** Only download releases from your official repository at [https://github.com/moses-fdo/sangeetham/releases](https://github.com/moses-fdo/sangeetham/releases). Local databases, API keys, and media files stay on your machine and are excluded from Git via `.gitignore`.
 
----
+### Run from source (recommended)
 
-## Quick Start
-
-### 1. Run the web server (all views in browser)
+Requirements: **Python 3.11+** (tested on 3.14). Optional: **Node.js 20+** and **Rust** for rebuilding the Tauri desktop shell.
 
 ```powershell
+git clone https://github.com/moses-fdo/sangeetham.git
+cd sangeetham
+
+# Start the server (serves API + Operator, Display, Remote, and Pairing views)
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
 
-Then open:
-- **Operator Desk:** `http://127.0.0.1:8000/operator`
-- **Projector Display:** `http://127.0.0.1:8000/display` (press `F11` for fullscreen on an HDMI screen)
-- **Mobile Remote:** `http://<your-lan-ip>:8000/remote`
-- **Pairing:** `http://127.0.0.1:8000/pairing`
-- **API Docs:** `http://127.0.0.1:8000/api/docs`
+Open **`http://127.0.0.1:8000/operator`** in your browser.
 
-### 2. Run the frameless desktop launcher (auto-detects HDMI)
+### Frameless desktop launcher (auto-detects HDMI)
 
 ```powershell
 .\.venv\Scripts\python.exe backend\desktop_launcher.py
 ```
 
-Requires `pywebview` and Microsoft Edge WebView2 Runtime. Falls back to opening `/operator` in your default browser if unavailable.
+Opens `/operator` in a **frameless** Edge WebView2 window (no Windows title bar) and automatically projects `/display` fullscreen on your second HDMI monitor when connected (`len(screens) >= 2`). Falls back cleanly to your default browser if WebView2 / `pywebview` is unavailable.
 
-### 3. Run backend tests
+### Build the Tauri desktop app (optional)
+
+`src-tauri/tauri.conf.json` is pre-configured with `"decorations": false` (frameless) and a strict Content Security Policy.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest backend\tests\test_roadmap_api.py -v
+npm install -g @tauri-apps/cli
+tauri build
+```
+
+*(If bundling asks for icons, add your icon set with `tauri icon path\to\logo.png`.)*
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    OP["Operator Desk<br/>/operator"] -->|REST + WebSocket| API["FastAPI Backend<br/>backend/app/main.py"]
+    RM["Mobile Remote<br/>/remote"] -->|LAN Wi-Fi| API
+    MIC["Mic Audio<br/>(optional)"] --> REC["Recognition Engine<br/>CTC / Online DTW / Sarvam AI"]
+    REC --> API
+    API <--> DB[("SQLite + FTS5<br/>sangeetham.db")]
+    API --> MEDIA["Backgrounds &amp; Tamil Fonts<br/>Pillow WebP Optimization"]
+    API -->|Live WebSocket Sync| DSP["HDMI Projector Display<br/>/display"]
 ```
 
 ---
 
-## Environment Variables
+## Features
 
-| Variable | Default | Purpose |
+- **Real-time multi-screen sync.** Every lyric change, Bible verse jump, blank/logo toggle, and theme update broadcasts instantly over WebSocket to every connected display and remote.
+- **Four focused views.** `/operator` (control desk), `/display` (fullscreen projector), `/remote` (phone/tablet companion over LAN Wi-Fi), and `/pairing` (session code & QR pairing).
+- **4,019 unique songs ready to search.** SQLite FTS5 trigram indexing over **108,000+ lyric lines** across Tamil, Tanglish, and English — instant results even with partial words or spelling variations.
+- **Legacy Tamil encoding conversion.** Supports converting and importing songbooks from Bamini, LT-TM, TML_Gangai, shifted Unicode, and NadarSK encodings into clean Unicode Tamil with strict deduplication (`title + lyrics`).
+- **Multilingual Bible projection.** Parse references in English or Tamil (e.g., `John 3:16`, `யோவான் 3:16`) plus custom voice aliases stored in SQLite.
+- **PowerPoint &amp; text import/export.** Import `.pptx` decks (`pptx_import.py`) and structured song text (`song_format.py`), and export songs back cleanly.
+- **Tamil Font Pack support.** Scans and serves `.ttf`/`.otf` fonts from `Tamil Font pack/` with Tamil Unicode glyph coverage detection (`73+` fonts detected).
+- **Optimized background media.** Serves photos and looping videos from `backgrounds/` (plus custom extra folders) with Pillow resizing, EXIF auto-rotation, on-the-fly WebP conversion (`?max_width=&max_height=&format=webp`), image validation, and `Cache-Control: public, max-age=86400`.
+- **Optional live voice &amp; lyric tracking.**
+  - **Offline-safe:** Local CTC forced alignment (`ctc_aligner.py`) + causal PPG/Chroma Online DTW (`online_dtw.py`).
+  - **Cloud (opt-in):** Sarvam AI REST client (`cloud_asr.py`, `sarvam_audio.py`) for conversational Tamil + Tanglish — completely off unless you configure your own API key.
+- **Frameless desktop window.** Both `backend/desktop_launcher.py` (`frameless=True`) and `src-tauri/tauri.conf.json` (`"decorations": false`) run without a Windows title bar.
+- **Hardened &amp; accessible.** Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`), Tauri CSP enabled, standardized JSON errors with no raw 500 tracebacks, `:focus-visible` outlines, skip-to-content link, `#live-region` announcements, `44×44px` touch targets on mobile, and manual display text color override with live WCAG contrast ratio calculation.
+- **Data portability &amp; backups.** One-click SQLite backup download, non-sensitive settings/alias export &amp; import, explicit-confirmation wipe, and an offline-only opt-in event log.
+
+---
+
+## Views &amp; Modes
+
+| View | URL | Purpose |
 | --- | --- | --- |
-| `SANGEETHAM_DATA_DIR` | `backend/data` | Directory containing SQLite database & imports |
-| `SANGEETHAM_DB_PATH` | `backend/data/sangeetham.db` | Override database file path |
+| **Operator** | `/operator` | Search songs &amp; verses, manage service playlists, control stage output, backgrounds, fonts, and settings |
+| **Display** | `/display` | Clean fullscreen projection view for HDMI / projector output (press `F11` in browser) |
+| **Remote** | `/remote` | Control slides from a phone or tablet on the same local Wi-Fi |
+| **Pairing** | `/pairing` | View LAN IP, port, and rotate the session pairing code |
+| **API Docs** | `/api/docs` | Interactive OpenAPI / Swagger documentation |
+
+---
+
+## What leaves your computer
+
+**Nothing by default.** Sangeetham is designed to run completely offline inside your church network.
+
+| Data | Default (Offline) | If you enable Sarvam AI |
+| --- | --- | --- |
+| Songs, Bible, playlists, settings | Stays in `backend/data/sangeetham.db` | Same (never uploaded) |
+| Backgrounds &amp; Tamil fonts | Served locally from disk | Same |
+| Usage events (`/api/v1/events`) | Disabled by default (local SQLite only if opted in) | Same |
+| Microphone audio | Processed locally / disabled | Sent to `api.sarvam.ai` only while live recognition is active |
+| API keys (`SARVAM_API_KEY`) | Never stored in Git or returned by `GET /api/v1/settings` or export endpoints | Passed only in request header to Sarvam AI |
+
+---
+
+## Configuration
+
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `SANGEETHAM_DATA_DIR` | `backend/data` | Folder containing SQLite database &amp; imports |
+| `SANGEETHAM_DB_PATH` | `backend/data/sangeetham.db` | Custom path to the SQLite database |
 | `SANGEETHAM_HOST` | `0.0.0.0` | Server bind address |
-| `SANGEETHAM_PORT` | `8000` | Server HTTP/WebSocket port |
+| `SANGEETHAM_PORT` | `8000` | HTTP &amp; WebSocket port |
 | `SARVAM_API_KEY` | *(empty)* | Optional Sarvam AI key for cloud speech-to-text |
 
 ---
 
 ## Key API Endpoints
 
-| Method | Path | Description |
+| Method | Endpoint | Description |
 | --- | --- | --- |
 | `GET` | `/api/v1/health` | Health check (`ok`, `version`, `port`) |
-| `GET` | `/api/v1/songs` | Search & list songs via FTS5 |
+| `GET` | `/api/v1/state` | Current live broadcast snapshot |
+| `GET` | `/api/v1/songs` | List or search songs (`?q=...` via FTS5) |
+| `GET` | `/api/v1/bible/translations` | List installed Bible translations |
 | `GET` | `/api/v1/backgrounds` | List backgrounds with `width`, `height`, `format`, `size_bytes` |
 | `GET` | `/api/v1/backgrounds/recommended-sizes` | Recommended 720p / 1080p / 4K presets |
-| `GET` | `/api/v1/backgrounds/{kind}/{filename}` | Serve background (supports `?max_width=&max_height=&format=webp&quality=`) |
+| `GET` | `/api/v1/backgrounds/{kind}/{filename}` | Serve media (`?max_width=&max_height=&format=webp&quality=`) |
 | `GET` | `/api/v1/fonts` | List discovered Tamil fonts |
-| `GET` | `/api/v1/admin/export-db` | Download a live SQLite backup (`sangeetham-backup.db`) |
-| `GET` | `/api/v1/admin/export-settings` | Export non-sensitive settings & custom voice aliases |
-| `POST` | `/api/v1/admin/import-settings` | Import settings & custom voice aliases |
+| `GET` | `/api/v1/admin/export-db` | Download live SQLite backup (`sangeetham-backup.db`) |
+| `GET` | `/api/v1/admin/export-settings` | Export non-sensitive settings &amp; custom voice aliases |
+| `POST` | `/api/v1/admin/import-settings` | Import settings &amp; custom voice aliases |
 | `POST` | `/api/v1/admin/delete-all-data` | Wipe user data (requires `{"confirm": "DELETE_ALL_DATA"}`) |
-| `POST` | `/api/v1/events` | Record a local opt-in event (only when enabled) |
-| `GET` | `/api/v1/events` | List recent local events & opt-in status |
+| `POST` | `/api/v1/events` | Record a local opt-in event (when `local_analytics_enabled` is true) |
+| `GET` | `/api/v1/events` | List recent local events &amp; opt-in status |
 
 ---
 
-## Data & Privacy Ownership
+## Project Structure
 
-- **You own your data:** Songs, playlists, services, voice aliases, settings, and Bible data live locally in `backend/data/sangeetham.db`.
-- **No hidden telemetry:** Local event logging is **off by default** and never sends data to external services.
-- **API keys stay private:** `sarvam_api_key` is excluded from `GET /api/v1/settings` and `GET /api/v1/admin/export-settings`.
-- **Large assets excluded from Git:** Databases (`*.db`), `backgrounds/`, `Tamil Font pack/`, `exports/`, `dist/`, `.venv/`, `node_modules/`, and `.env` are ignored via `.gitignore`.
+```text
+sangeetham/
+├── backend/
+│   ├── app/                     # FastAPI server, DB/FTS5, Tamil normalization, alignment, media, updater
+│   ├── tests/                   # 12 pytest modules (24 tests, offline)
+│   └── desktop_launcher.py      # Frameless WebView2 launcher + HDMI auto-detection
+├── frontend/
+│   ├── src/                     # React + TypeScript + Vite source scaffold
+│   └── dist/                    # Pre-built production SPA + accessibility/SEO patches
+├── src-tauri/
+│   ├── src/main.rs              # Frameless Tauri v2 shell + secondary HDMI window
+│   ├── capabilities/            # Tauri window/shell permissions
+│   └── tauri.conf.json          # Window config (decorations: false) & CSP
+└── .gitignore                   # Excludes DBs, media, fonts, installers, venv, node_modules, .env
+```
 
 ---
 
-## Current Repository Notes
+## Testing
 
-- **Backend (`backend/`)** contains the full Python source code and API tests.
-- **Frontend (`frontend/dist/`)** currently holds the pre-built SPA bundle plus accessibility/SEO patches (`roadmap-a11y.css`, Open Graph & JSON-LD meta tags). Original `frontend/src/` and `src-tauri/` source files are not currently present in this repository.
-- **Song licensing:** Always verify copyright/licensing for imported song lyrics and Bible translations before public redistribution.
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend\tests -v
+```
+
+All **24 tests across 12 test files** run offline against isolated temporary databases — your real `sangeetham.db` is never touched.
+
+---
+
+## FAQ
+
+**Do I need an internet connection or API key?**
+No. Song search, Bible projection, backgrounds, Tamil fonts, and multi-screen sync work 100% offline. An API key is only needed if you choose to enable Sarvam AI cloud speech-to-text.
+
+**Will it automatically project to my HDMI screen?**
+Yes in desktop mode (`backend\desktop_launcher.py` or the Tauri app). When a second display is connected, `/display` opens fullscreen and frameless on it automatically. In browser-only mode, drag a browser window to the HDMI screen, open `/display`, and press `F11`.
+
+**Where is my data stored, and how do I back it up?**
+Everything lives in `backend/data/sangeetham.db`. Download a consistent live backup anytime from `GET /api/v1/admin/export-db`.
+
+**Why are `frontend/dist/` and `frontend/src/` both in the repo?**
+`frontend/dist/` holds the currently deployed UI bundle with accessibility/SEO patches so the app runs out of the box. `frontend/src/` provides a clean React + TypeScript + Vite scaffold ready for ongoing development.
+
+---
+
+## Roadmap
+
+- Rebuild signed Windows installer (`tauri build`) with the updated Python sidecar binary.
+- Full React Operator/Display UI parity inside `frontend/src/` with automated E2E and axe-core checks.
+- Confidence threshold controls &amp; built-in song timer.
+- MIDI controller support and crash recovery.
+
+---
+
+## Contributing &amp; Licensing
+
+Pull requests are welcome. Run `pytest backend\tests -v` before opening a PR and never commit `.env`, API keys, databases, or copyrighted media assets.
+
+Always verify copyright and licensing permissions for imported song lyrics and Bible translations before public redistribution.
