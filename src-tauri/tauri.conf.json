@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Sangeetham",
+  "version": "0.3.0",
+  "identifier": "com.sangeetham.app",
+  "build": {
+    "frontendDist": "../frontend/dist",
+    "devUrl": "http://127.0.0.1:5173"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sangeetham — Tamil Lyrics & Scripture Sync",
+        "width": 1380,
+        "height": 840,
+        "minWidth": 980,
+        "minHeight": 620,
+        "decorations": false,
+        "resizable": true,
+        "backgroundColor": "#121212"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:8000 ws://127.0.0.1:8000 https://api.sarvam.ai; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": [
+      "binaries/ncc-backend"
+    ]
+  }
+}
