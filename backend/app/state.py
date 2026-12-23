@@ -1,0 +1,801 @@
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import WebSocket
+
+from .backgrounds import pick_random_background
+from .config import (
+    ALLOWED_AUDIO_SOURCES,
+    ALLOWED_CONTROL_LEVELS,
+    ALLOWED_DISPLAY_LANG_MODES,
+    ALLOWED_DISPLAY_STATES,
+    ALLOWED_MODES,
+    PORT,
+    generate_session_code,
+    get_lan_ip,
+)
+from .db import get_setting, parse_json_list, set_setting
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class SessionManager:
+    """Authoritative single source of truth for Sangeetham live session state."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self.conn = conn
+        self.revision = 1
+        self.mode = "song"
+        self.control_level = "auto"
+        self.display_state = "active"
+        self.display_lang = get_setting(conn, "display_lang", "bilingual") or "bilingual"
+        self.display_font = get_setting(conn, "display_font", "noto_tamil") or "noto_tamil"
+        try:
+            self.display_font_scale = max(
+                0.65,
+                min(1.5, float(get_setting(conn, "display_font_scale", "1.0") or "1.0")),
+            )
+        except ValueError:
+            self.display_font_scale = 1.0
+        self.display_bg = get_setting(conn, "display_bg", "#000000")
+        self.display_logo = get_setting(conn, "display_logo", "")
+        self.display_bg_mode = get_setting(conn, "display_bg_mode", "normal")
+        if self.display_bg_mode not in ("normal", "random", "blank"):
+            self.display_bg_mode = "normal"
+        self.display_auto_contrast = get_setting(conn, "display_auto_contrast", "1") != "0"
+        self._last_random_song_id = "#000000"
+        try:
+            self.display_dimmer = max(
+                0, min(80, int(get_setting(conn, "display_dimmer", "0") or "0"))
+            )
+        except ValueError:
+            self.display_dimmer = 0
+        try:
+            self.display_safe_margin = max(
+                0, min(12, int(get_setting(conn, "display_safe_margin", "4") or "4"))
+            )
+        except ValueError:
+            self.display_safe_margin = 4
+        self.stage_message = ""
+        self.lines_per_slide = 4
+        self.repeat_line_only = False
+        self.audio_source = "lead"
+        self.listening = False
+        saved_code = (get_setting(conn, "session_code", "") or "").strip().upper()
+        if not saved_code or len(saved_code) < 4:
+            saved_code = generate_session_code(4)
+            set_setting(conn, "session_code", saved_code)
+        self.session_code = saved_code
+        self.service_id = self._load_active_service_id()
+        self.active_song_id: str | None = None
+        self.active_section_id: str | None = None
+        self.active_line_index = 0
+        self.active_bible: dict[str, Any] | None = None
+        self.proposal: dict[str, Any] | None = None
+        self.confidence: float | None = None
+        self.probable_songs: list[dict[str, Any]] = []
+        self.clients: dict[WebSocket, str] = {}
+
+        self._load_initial_song()
+
+    def _load_active_service_id(self) -> str:
+        row = self.conn.execute(
+            "SELECT id FROM services WHERE status = 'active' ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()
+        if row:
+            return row["id"]
+        svc_id = "svc-default"
+        self.conn.execute(
+            "INSERT OR IGNORE INTO services (id, name, service_date, status) VALUES (?, 'Sunday Service', date('now'), 'active')",
+            (svc_id,),
+        )
+        self.conn.commit()
+        return svc_id
+
+    def _load_initial_song(self) -> None:
+        row = self.conn.execute(
+            """
+            SELECT s.id AS song_id
+            FROM service_playlist_items p
+            JOIN songs s ON s.id = p.song_id
+            WHERE p.service_id = ?
+            ORDER BY p.sort_order ASC
+            LIMIT 1
+            """,
+            (self.service_id,),
+        ).fetchone()
+        if not row:
+            row = self.conn.execute(
+                "SELECT id AS song_id FROM songs ORDER BY created_at ASC LIMIT 1"
+            ).fetchone()
+        if row:
+            self._set_song_position(row["song_id"], section_label=None, line_index=0)
+
+    def _get_song_sections(self, song_id: str) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT id, song_id, section_type, label, sort_order FROM song_sections WHERE song_id = ? ORDER BY sort_order ASC",
+            (song_id,),
+        ).fetchall()
+        sections: list[dict[str, Any]] = []
+        for r in rows:
+            lines = self.conn.execute(
+                """
+                SELECT id, line_order, text_tamil, text_tanglish, text_english
+                FROM song_lines WHERE section_id = ? ORDER BY line_order ASC
+                """,
+                (r["id"],),
+            ).fetchall()
+            sections.append(
+                {
+                    "id": r["id"],
+                    "section_type": r["section_type"],
+                    "label": r["label"],
+                    "sort_order": r["sort_order"],
+                    "lines": [
+                        {
+                            "index": ln["line_order"],
+                            "text_tamil": ln["text_tamil"],
+                            "text_tanglish": ln["text_tanglish"],
+                            "text_english": ln["text_english"],
+                        }
+                        for ln in lines
+                    ],
+                }
+            )
+        return sections
+
+    def _set_song_position(
+        self,
+        song_id: str,
+        section_label: str | None = None,
+        section_id: str | None = None,
+        line_index: int = 0,
+    ) -> bool:
+        song_row = self.conn.execute(
+            "SELECT id FROM songs WHERE id = ?", (song_id,)
+        ).fetchone()
+        if not song_row:
+            return False
+        sections = self._get_song_sections(song_id)
+        if not sections:
+            return False
+        target = sections[0]
+        if section_id:
+            found = next((s for s in sections if s["id"] == section_id), None)
+            if found:
+                target = found
+        elif section_label:
+            found = next(
+                (s for s in sections if s["label"].lower() == section_label.lower()),
+                None,
+            )
+            if found:
+                target = found
+        max_idx = max(0, len(target["lines"]) - 1)
+        self.active_song_id = song_id
+        self.active_section_id = target["id"]
+        self.active_line_index = max(0, min(line_index, max_idx))
+        self.repeat_line_only = False
+        self.proposal = None
+        return True
+
+    def get_active_song_snapshot(self) -> dict[str, Any] | None:
+        if not self.active_song_id:
+            return None
+        song_row = self.conn.execute(
+            """
+            SELECT id, title, default_arrangement, tempo_bpm, time_signature, musical_key
+            FROM songs WHERE id = ?
+            """,
+            (self.active_song_id,),
+        ).fetchone()
+        if not song_row:
+            return None
+        sections = self._get_song_sections(self.active_song_id)
+        if not sections:
+            return None
+        active_sec = next(
+            (s for s in sections if s["id"] == self.active_section_id),
+            sections[0],
+        )
+        return {
+            "id": song_row["id"],
+            "title": song_row["title"],
+            "default_arrangement": parse_json_list(song_row["default_arrangement"]),
+            "tempo_bpm": song_row["tempo_bpm"],
+            "time_signature": song_row["time_signature"],
+            "musical_key": song_row["musical_key"],
+            "section_id": active_sec["id"],
+            "section_label": active_sec["label"],
+            "section_type": active_sec["section_type"],
+            "line_index": self.active_line_index,
+            "lines": active_sec["lines"],
+            "sections": sections,
+        }
+
+    def get_standby_history(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            """
+            SELECT h.id, h.book_number, h.chapter, h.verse, h.translation_code,
+                   h.status, h.display_order, h.last_detected_at,
+                   v.book_name, v.text
+            FROM standby_history h
+            LEFT JOIN bible_verses v ON v.id = h.bible_verse_id
+            WHERE h.service_id = ? AND h.status != 'dismissed'
+            ORDER BY h.display_order ASC, h.last_detected_at DESC
+            """,
+            (self.service_id,),
+        ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "book_number": r["book_number"],
+                "book_name": r["book_name"] or f"Book {r['book_number']}",
+                "chapter": r["chapter"],
+                "verse": r["verse"],
+                "translation_code": r["translation_code"],
+                "text": r["text"] or "",
+                "status": r["status"],
+                "display_order": r["display_order"],
+                "last_detected_at": r["last_detected_at"],
+            }
+            for r in rows
+        ]
+
+    def get_pairing_info(self) -> dict[str, Any]:
+        lan_ip = get_lan_ip()
+        url = f"http://{lan_ip}:{PORT}/remote?code={self.session_code}"
+        return {
+            "lan_ip": lan_ip,
+            "port": PORT,
+            "session_code": self.session_code,
+            "remote_url": url,
+        }
+
+    def rotate_pairing_code(self) -> dict[str, Any]:
+        self.session_code = generate_session_code(4)
+        set_setting(self.conn, "session_code", self.session_code)
+        self.revision += 1
+        return self.get_pairing_info()
+
+    def build_snapshot(self) -> dict[str, Any]:
+        return {
+            "type": "state_snapshot",
+            "revision": self.revision,
+            "mode": self.mode,
+            "control_level": self.control_level,
+            "display_state": self.display_state,
+            "display_lang": self.display_lang,
+            "display_font": self.display_font,
+            "display_font_scale": self.display_font_scale,
+            "display_bg": self.display_bg,
+            "display_logo": self.display_logo,
+            "display_bg_mode": self.display_bg_mode,
+            "display_auto_contrast": self.display_auto_contrast,
+            "display_dimmer": self.display_dimmer,
+            "display_safe_margin": self.display_safe_margin,
+            "stage_message": self.stage_message,
+            "lines_per_slide": self.lines_per_slide,
+            "repeat_line_only": self.repeat_line_only,
+            "audio_source": self.audio_source,
+            "listening": self.listening,
+            "pairing": self.get_pairing_info(),
+            "engine_status": {
+                "backend": "sarvam_saaras_v4",
+                "online": True,
+                "latency_ms": 0,
+                "cpu_percent": 0,
+            },
+            "active_song": self.get_active_song_snapshot(),
+            "active_bible": self.active_bible,
+            "proposal": self.proposal,
+            "confidence": self.confidence,
+            "probable_songs": self.probable_songs,
+            "standby_history": self.get_standby_history(),
+        }
+
+    def _bump(self) -> None:
+        self.revision += 1
+
+    def _step_line(self, delta: int) -> bool:
+        if self.mode == "song" and self.active_song_id:
+            sections = self._get_song_sections(self.active_song_id)
+            if not sections:
+                return False
+            sec_idx = next(
+                (i for i, s in enumerate(sections) if s["id"] == self.active_section_id),
+                0,
+            )
+            cur_sec = sections[sec_idx]
+            new_line = self.active_line_index + delta
+            if 0 <= new_line < len(cur_sec["lines"]):
+                self.active_line_index = new_line
+                return True
+            new_sec_idx = sec_idx + (1 if delta > 0 else -1)
+            if 0 <= new_sec_idx < len(sections):
+                target = sections[new_sec_idx]
+                self.active_section_id = target["id"]
+                self.active_line_index = 0 if delta > 0 else max(0, len(target["lines"]) - 1)
+                return True
+            return False
+
+        if self.mode == "bible" and self.active_bible:
+            target_verse = self.active_bible["verse"] + delta
+            if target_verse >= 1:
+                if self._jump_to_verse(
+                    self.active_bible["translation_code"],
+                    self.active_bible["book_number"],
+                    self.active_bible["chapter"],
+                    target_verse,
+                ):
+                    return True
+            next_ch = self.active_bible["chapter"] + (1 if delta > 0 else -1)
+            if next_ch < 1:
+                return False
+            if delta > 0:
+                return self._jump_to_verse(
+                    self.active_bible["translation_code"],
+                    self.active_bible["book_number"],
+                    next_ch,
+                    1,
+                )
+            row = self.conn.execute(
+                """
+                SELECT MAX(v.verse) AS max_v
+                FROM bible_verses v
+                JOIN bible_translations t ON t.id = v.translation_id
+                WHERE t.code = ? AND v.book_number = ? AND v.chapter = ?
+                """,
+                (
+                    self.active_bible["translation_code"],
+                    self.active_bible["book_number"],
+                    next_ch,
+                ),
+            ).fetchone()
+            if row and row["max_v"]:
+                return self._jump_to_verse(
+                    self.active_bible["translation_code"],
+                    self.active_bible["book_number"],
+                    next_ch,
+                    int(row["max_v"]),
+                )
+            return False
+        return False
+
+    def _step_chapter(self, delta: int) -> bool:
+        if not self.active_bible:
+            return False
+        target_ch = self.active_bible["chapter"] + delta
+        if target_ch < 1:
+            return False
+        return self._jump_to_verse(
+            self.active_bible["translation_code"],
+            self.active_bible["book_number"],
+            target_ch,
+            1,
+        )
+
+    def _jump_to_verse(
+        self, translation_code: str, book_number: int, chapter: int, verse: int
+    ) -> bool:
+        row = self.conn.execute(
+            """
+            SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
+            FROM bible_verses v
+            JOIN bible_translations t ON t.id = v.translation_id
+            WHERE t.code = ? AND v.book_number = ? AND v.chapter = ? AND v.verse = ?
+            """,
+            (translation_code, book_number, chapter, verse),
+        ).fetchone()
+        if not row:
+            return False
+        self.active_bible = {
+            "id": row["id"],
+            "book_number": row["book_number"],
+            "book_name": row["book_name"],
+            "chapter": row["chapter"],
+            "verse": row["verse"],
+            "translation_code": row["translation_code"],
+            "text": row["text"],
+        }
+        return True
+
+    def log_standby_verse(
+        self,
+        translation_code: str,
+        book_number: int,
+        chapter: int,
+        verse: int,
+        status: str = "confirmed",
+    ) -> dict[str, Any] | None:
+        v_row = self.conn.execute(
+            """
+            SELECT v.id FROM bible_verses v
+            JOIN bible_translations t ON t.id = v.translation_id
+            WHERE t.code = ? AND v.book_number = ? AND v.chapter = ? AND v.verse = ?
+            """,
+            (translation_code, book_number, chapter, verse),
+        ).fetchone()
+        bible_verse_id = v_row["id"] if v_row else None
+        now = _now_iso()
+
+        self.conn.execute(
+            "UPDATE standby_history SET display_order = display_order + 1 WHERE service_id = ?",
+            (self.service_id,),
+        )
+        existing = self.conn.execute(
+            """
+            SELECT id FROM standby_history
+            WHERE service_id = ? AND book_number = ? AND chapter = ? AND verse = ? AND translation_code = ?
+            """,
+            (self.service_id, book_number, chapter, verse, translation_code),
+        ).fetchone()
+        if existing:
+            self.conn.execute(
+                """
+                UPDATE standby_history
+                SET status = ?, display_order = 0, last_detected_at = ?, bible_verse_id = ?
+                WHERE id = ?
+                """,
+                (status, now, bible_verse_id, existing["id"]),
+            )
+            entry_id = existing["id"]
+        else:
+            entry_id = str(uuid.uuid4())
+            self.conn.execute(
+                """
+                INSERT INTO standby_history (
+                    id, service_id, bible_verse_id, book_number, chapter, verse,
+                    translation_code, status, display_order, last_detected_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    entry_id,
+                    self.service_id,
+                    bible_verse_id,
+                    book_number,
+                    chapter,
+                    verse,
+                    translation_code,
+                    status,
+                    now,
+                ),
+            )
+        self.conn.commit()
+        history = self.get_standby_history()
+        return next((h for h in history if h["id"] == entry_id), None)
+
+    def handle_command(
+        self, role: str, name: str, payload: dict[str, Any]
+    ) -> tuple[bool, str | None]:
+        if role == "display":
+            return (False, "unauthorized_role")
+
+        if name == "set_mode":
+            mode = payload.get("mode")
+            if mode not in ALLOWED_MODES:
+                return (False, "invalid_mode")
+            self.mode = mode
+            if mode == "song" and self.audio_source == "pastor":
+                self.audio_source = "lead"
+            elif mode in ("bible", "standby") and self.audio_source in ("lead", "backup"):
+                self.audio_source = "pastor"
+            self._bump()
+            return (True, None)
+
+        if name == "set_control_level":
+            level = payload.get("level")
+            if level not in ALLOWED_CONTROL_LEVELS:
+                return (False, "invalid_control_level")
+            self.control_level = level
+            self._bump()
+            return (True, None)
+
+        if name == "set_display_state":
+            state = payload.get("state")
+            if state not in ALLOWED_DISPLAY_STATES:
+                return (False, "invalid_display_state")
+            self.display_state = state
+            self._bump()
+            return (True, None)
+
+        if name == "set_display_lang":
+            lang = payload.get("lang")
+            if lang not in ALLOWED_DISPLAY_LANG_MODES:
+                return (False, "invalid_display_lang")
+            self.display_lang = lang
+            set_setting(self.conn, "display_lang", lang)
+            self._bump()
+            return (True, None)
+
+        if name == "set_lines_per_slide":
+            val = int(payload.get("lines_per_slide", 4))
+            if val not in (2, 4):
+                return (False, "invalid_lines_per_slide")
+            self.lines_per_slide = val
+            self._bump()
+            return (True, None)
+
+        if name == "set_repeat_line_only":
+            self.repeat_line_only = bool(payload.get("repeat_line_only"))
+            self._bump()
+            return (True, None)
+
+        if name == "set_display_style":
+            font = payload.get("display_font")
+            scale = payload.get("display_font_scale")
+            bg = payload.get("display_bg")
+            if isinstance(font, str):
+                cleaned_font = font.strip()
+                is_builtin = cleaned_font in ("noto_tamil", "sans", "serif", "mono")
+                is_pack_font = (
+                    cleaned_font.startswith("pack:")
+                    and 6 <= len(cleaned_font) <= 128
+                    and "/" not in cleaned_font
+                    and "\\" not in cleaned_font
+                    and ".." not in cleaned_font
+                )
+                if is_builtin or is_pack_font:
+                    self.display_font = cleaned_font
+                    set_setting(self.conn, "display_font", cleaned_font)
+            if scale is not None:
+                try:
+                    self.display_font_scale = max(0.65, min(1.5, float(scale)))
+                    set_setting(
+                        self.conn, "display_font_scale", str(self.display_font_scale)
+                    )
+                except (TypeError, ValueError):
+                    return (False, "invalid_scale")
+            if isinstance(bg, str) and bg.strip():
+                cleaned_bg = bg.strip()
+                if cleaned_bg.startswith("data:image/"):
+                    max_len = 2500000
+                elif cleaned_bg.startswith(("http://", "https://", "/api/v1/backgrounds/")):
+                    max_len = 1024
+                else:
+                    max_len = 64
+                self.display_bg = cleaned_bg[:max_len]
+                set_setting(self.conn, "display_bg", self.display_bg)
+            if "display_bg_mode" in payload:
+                bg_mode = str(payload.get("display_bg_mode") or "").strip()
+                if bg_mode in ("normal", "random", "blank"):
+                    self.display_bg_mode = bg_mode
+                    set_setting(self.conn, "display_bg_mode", bg_mode)
+                    if bg_mode == "random":
+                        chosen = pick_random_background(self.display_bg)
+                        if chosen:
+                            self.display_bg = chosen["url"]
+                            set_setting(self.conn, "display_bg", self.display_bg)
+                            self._last_random_song_id = self.active_song_id
+            if "display_auto_contrast" in payload:
+                self.display_auto_contrast = bool(payload.get("display_auto_contrast"))
+                set_setting(
+                    self.conn,
+                    "display_auto_contrast",
+                    "1" if self.display_auto_contrast else "0",
+                )
+            if "display_logo" in payload:
+                raw_logo = payload.get("display_logo")
+                if raw_logo is None or raw_logo == "":
+                    self.display_logo = ""
+                    set_setting(self.conn, "display_logo", "")
+                elif isinstance(raw_logo, str) and raw_logo.strip():
+                    cleaned_logo = raw_logo.strip()
+                    if cleaned_logo.startswith(("data:image/", "http://", "https://")):
+                        max_len = 2500000 if cleaned_logo.startswith("data:image/") else 1024
+                        self.display_logo = cleaned_logo[:max_len]
+                        set_setting(self.conn, "display_logo", self.display_logo)
+            self._bump()
+            return (True, None)
+
+        if name == "set_audio_source":
+            source = payload.get("source")
+            if source not in ALLOWED_AUDIO_SOURCES:
+                return (False, "invalid_audio_source")
+            self.audio_source = source
+            self._bump()
+            return (True, None)
+
+        if name == "set_listening":
+            self.listening = bool(payload.get("listening"))
+            self._bump()
+            return (True, None)
+
+        if name == "next_line":
+            if self._step_line(1):
+                self._bump()
+            return (True, None)
+
+        if name == "prev_line":
+            if self._step_line(-1):
+                self._bump()
+            return (True, None)
+
+        if name == "jump_to_song":
+            song_id = payload.get("song_id")
+            prev_song_id = self.active_song_id
+            if not song_id or not self._set_song_position(
+                song_id,
+                section_label=payload.get("section_label"),
+                section_id=payload.get("section_id"),
+                line_index=int(payload.get("line_index", 0)),
+            ):
+                return (False, "invalid_song")
+            if self.display_bg_mode == "random" and self.active_song_id != prev_song_id:
+                chosen = pick_random_background(self.display_bg)
+                if chosen:
+                    self.display_bg = chosen["url"]
+                    set_setting(self.conn, "display_bg", self.display_bg)
+                    self._last_random_song_id = self.active_song_id
+            self.mode = "song"
+            self.display_state = "active"
+            self._bump()
+            return (True, None)
+
+        if name == "jump_to_line":
+            section_id = payload.get("section_id")
+            line_index = int(payload.get("line_index", 0))
+            if not self.active_song_id or not section_id:
+                return (False, "invalid_section")
+            if not self._set_song_position(
+                self.active_song_id, section_id=section_id, line_index=line_index
+            ):
+                return (False, "invalid_section")
+            self.mode = "song"
+            self.display_state = "active"
+            self._bump()
+            return (True, None)
+
+        if name == "jump_to_verse":
+            ok = self._jump_to_verse(
+                str(payload.get("translation", "TA_DEMO")),
+                int(payload.get("book_number", 0)),
+                int(payload.get("chapter", 0)),
+                int(payload.get("verse", 0)),
+            )
+            if not ok:
+                return (False, "verse_not_found")
+            self.mode = "bible"
+            self.display_state = "active"
+            self._bump()
+            return (True, None)
+
+        if name == "standby_log":
+            entry = self.log_standby_verse(
+                str(payload.get("translation", "TA_DEMO")),
+                int(payload.get("book_number", 0)),
+                int(payload.get("chapter", 0)),
+                int(payload.get("verse", 0)),
+                status=str(payload.get("status", "confirmed")),
+            )
+            if not entry:
+                return (False, "standby_log_failed")
+            self._bump()
+            return (True, None)
+
+        if name == "standby_show":
+            entry_id = payload.get("entry_id")
+            row = self.conn.execute(
+                "SELECT translation_code, book_number, chapter, verse FROM standby_history WHERE id = ? AND service_id = ?",
+                (entry_id, self.service_id),
+            ).fetchone()
+            if not row:
+                return (False, "entry_not_found")
+            if self._jump_to_verse(
+                row["translation_code"],
+                row["book_number"],
+                row["chapter"],
+                row["verse"],
+            ):
+                self.mode = "bible"
+                self.display_state = "active"
+                self._bump()
+                return (True, None)
+            return (False, "verse_not_found")
+
+        if name == "standby_approve":
+            entry_id = payload.get("entry_id")
+            self.conn.execute(
+                "UPDATE standby_history SET status = 'confirmed' WHERE id = ? AND service_id = ?",
+                (entry_id, self.service_id),
+            )
+            self.conn.commit()
+            self._bump()
+            return (True, None)
+
+        if name == "standby_delete":
+            entry_id = payload.get("entry_id")
+            self.conn.execute(
+                "DELETE FROM standby_history WHERE id = ? AND service_id = ?",
+                (entry_id, self.service_id),
+            )
+            self.conn.commit()
+            self._bump()
+            return (True, None)
+
+        if name == "standby_reorder":
+            ordered_ids = payload.get("ordered_ids", [])
+            for idx, entry_id in enumerate(ordered_ids):
+                self.conn.execute(
+                    "UPDATE standby_history SET display_order = ? WHERE id = ? AND service_id = ?",
+                    (idx, entry_id, self.service_id),
+                )
+            self.conn.commit()
+            self._bump()
+            return (True, None)
+
+        if name == "confirm_proposal":
+            if (
+                self.proposal
+                and self.proposal.get("kind") == "section"
+                and self.active_song_id
+            ):
+                self._set_song_position(
+                    self.active_song_id,
+                    section_id=self.proposal.get("target_id"),
+                    line_index=0,
+                )
+                self._bump()
+            self.proposal = None
+            return (True, None)
+
+        if name == "dismiss_proposal":
+            self.proposal = None
+            self._bump()
+            return (True, None)
+
+        if name == "set_stage_message":
+            self.stage_message = str(payload.get("message") or "").strip()[:120]
+            self._bump()
+            return (True, None)
+
+        if name == "set_display_tuning":
+            if "display_dimmer" in payload:
+                self.display_dimmer = max(0, min(80, int(payload["display_dimmer"])))
+                set_setting(self.conn, "display_dimmer", str(self.display_dimmer))
+            if "display_safe_margin" in payload:
+                self.display_safe_margin = max(
+                    0, min(12, int(payload["display_safe_margin"]))
+                )
+                set_setting(
+                    self.conn, "display_safe_margin", str(self.display_safe_margin)
+                )
+            self._bump()
+            return (True, None)
+
+        return (False, "unknown_command")
+
+    async def broadcast_event(
+        self,
+        event_type: str,
+        data: dict[str, Any],
+        roles: tuple[str, ...] = ("operator", "remote"),
+    ) -> None:
+        payload = {"type": event_type, **data}
+        dead: list[WebSocket] = []
+        for ws, role in list(self.clients.items()):
+            if role not in roles:
+                continue
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.clients.pop(ws, None)
+
+    async def broadcast_snapshot(self) -> None:
+        snapshot = self.build_snapshot()
+        dead: list[WebSocket] = []
+        for ws in list(self.clients.keys()):
+            try:
+                await ws.send_json(snapshot)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.clients.pop(ws, None)
