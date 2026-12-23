@@ -419,6 +419,187 @@ async def list_song_categories() -> JSONResponse:
     return JSONResponse(["all"])
 
 
+@app.get("/api/v1/songs/catalog-status")
+async def get_song_catalog_status() -> JSONResponse:
+    import os
+    from .config import PROJECT_ROOT
+
+    conn = _get_conn()
+    cnt = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
+    local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
+    return JSONResponse(
+        {
+            "ok": True,
+            "song_count": cnt,
+            "catalog_url": os.environ.get("SANGEETHAM_CATALOG_URL", ""),
+            "local_catalog_available": local_catalog.exists(),
+        }
+    )
+
+
+@app.post("/api/v1/songs/download-catalog")
+async def download_song_catalog(request: Request) -> JSONResponse:
+    import os
+    import re
+    import urllib.request
+    from collections import defaultdict
+    from .config import PROJECT_ROOT
+
+    body = await request.json() if (await request.body()) else {}
+    catalog_url = str(
+        body.get("url")
+        or os.environ.get("SANGEETHAM_CATALOG_URL", "")
+    ).strip()
+
+    songs_data: list[dict[str, Any]] | None = None
+    if catalog_url:
+        if not catalog_url.startswith("https://"):
+            raise HTTPException(status_code=400, detail="catalog_url_must_be_https")
+        try:
+            req = urllib.request.Request(
+                catalog_url, headers={"User-Agent": f"Sangeetham/{APP_VERSION}"}
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                songs_data = json.loads(resp.read().decode("utf-8"))
+        except Exception:
+            raise HTTPException(status_code=502, detail="catalog_download_failed")
+    else:
+        local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
+        if not local_catalog.exists():
+            raise HTTPException(
+                status_code=404,
+                detail="no_catalog_url_configured",
+            )
+        songs_data = json.loads(local_catalog.read_text(encoding="utf-8"))
+
+    if not isinstance(songs_data, list):
+        raise HTTPException(status_code=400, detail="invalid_catalog_format")
+
+    _non_word = re.compile(r"[^\w\u0B80-\u0BFF]+", re.UNICODE)
+
+    def _nkey(s: str) -> str:
+        return _non_word.sub("", (s or "").lower()).strip()
+
+    conn = _get_conn()
+    existing_ids = set()
+    seen: dict[str, set[str]] = defaultdict(set)
+    for r in conn.execute("SELECT id, title FROM songs").fetchall():
+        existing_ids.add(r["id"])
+        lrows = conn.execute(
+            """
+            SELECT l.text_tamil, l.text_tanglish, l.text_english
+            FROM song_lines l JOIN song_sections s ON s.id = l.section_id
+            WHERE s.song_id = ? ORDER BY s.sort_order, l.line_order
+            """,
+            (r["id"],),
+        ).fetchall()
+        lyrics = " ".join(
+            str(lr[c]) for lr in lrows for c in ("text_tamil", "text_tanglish", "text_english") if lr[c]
+        )
+        t = _nkey(r["title"])
+        if t:
+            seen[t].add(_nkey(lyrics))
+
+    allowed_sec_types = {"verse", "pre_chorus", "chorus", "bridge", "tag", "intro", "outro", "custom"}
+    added = 0
+    skipped = 0
+    for song in songs_data:
+        if not isinstance(song, dict):
+            continue
+        title = str(song.get("title") or "").strip()
+        if not title:
+            continue
+        lyrics_parts = [
+            str(ln[f])
+            for sec in (song.get("sections") or [])
+            for ln in (sec.get("lines") or [])
+            for f in ("text_tamil", "text_tanglish", "text_english")
+            if ln.get(f)
+        ]
+        tn = _nkey(title)
+        lk = _nkey(" ".join(lyrics_parts))
+        if tn and lk in seen[tn]:
+            skipped += 1
+            continue
+
+        orig_sid = str(song.get("id") or f"cat-{uuid.uuid4().hex[:8]}")
+        sid = orig_sid
+        if sid in existing_ids:
+            k = 2
+            while f"{orig_sid}-{k}" in existing_ids:
+                k += 1
+            sid = f"{orig_sid}-{k}"
+
+        alt_titles = song.get("alternate_titles") or []
+        arr = song.get("default_arrangement") or []
+        conn.execute(
+            """
+            INSERT INTO songs (
+                id, title, title_normalized, language, alternate_titles,
+                keywords_normalized, default_arrangement, tempo_bpm,
+                time_signature, musical_key, license_status, source_attribution
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                sid,
+                title,
+                normalize_key(title),
+                song.get("language") or "ta",
+                json.dumps(alt_titles, ensure_ascii=False),
+                normalize_key(" ".join([title] + [str(a) for a in alt_titles])),
+                json.dumps(arr, ensure_ascii=False),
+                song.get("tempo_bpm"),
+                song.get("time_signature"),
+                song.get("musical_key"),
+                "unverified",
+                song.get("source_attribution") or "downloaded catalog",
+            ),
+        )
+        used_labels: set[str] = set()
+        for s_idx, sec in enumerate(song.get("sections") or []):
+            sec_id = f"{sid}-sec-{s_idx}"
+            stype = sec.get("section_type") or "verse"
+            if stype not in allowed_sec_types:
+                stype = "custom"
+            label = str(sec.get("label") or f"V{s_idx + 1}")
+            base = label
+            k = 2
+            while label in used_labels:
+                label = f"{base}{k}"
+                k += 1
+            used_labels.add(label)
+            conn.execute(
+                "INSERT INTO song_sections (id, song_id, section_type, label, sort_order) VALUES (?, ?, ?, ?, ?)",
+                (sec_id, sid, stype, label, int(sec.get("sort_order", s_idx))),
+            )
+            for l_idx, ln in enumerate(sec.get("lines") or []):
+                ta, tg, en = ln.get("text_tamil"), ln.get("text_tanglish"), ln.get("text_english")
+                norm_src = " ".join(x for x in (ta, tg, en) if x)
+                conn.execute(
+                    """
+                    INSERT INTO song_lines (id, section_id, line_order, text_tamil, text_tanglish, text_english, normalized_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (f"{sec_id}-l{l_idx}", sec_id, l_idx, ta, tg, en, normalize_key(norm_src)),
+                )
+        existing_ids.add(sid)
+        if tn:
+            seen[tn].add(lk)
+        added += 1
+
+    conn.commit()
+    rebuild_song_fts_index(conn)
+    total_songs = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
+    return JSONResponse(
+        {
+            "ok": True,
+            "added": added,
+            "skipped_duplicates": skipped,
+            "total_songs": total_songs,
+        }
+    )
+
+
 @app.get("/api/v1/songs/{song_id}")
 async def get_song(song_id: str) -> JSONResponse:
     conn = _get_conn()
