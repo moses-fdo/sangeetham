@@ -11,6 +11,10 @@
 
 <p align="center"><b>Real-time Tamil Lyrics, Tanglish Transliteration &amp; Scripture Projection Sync.</b></p>
 
+<p align="center">
+  <img src="docs/screenshots/sangeetham-demo.gif" alt="Sangeetham preview: onboarding, HDMI display, and mobile remote pairing." width="720">
+</p>
+
 Sangeetham is a local-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**4,019+ unique songs**), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, Tamil font pack management, optimized looping backgrounds, and optional live voice/lyric tracking — all running locally on your machine by default.
 
 ---
@@ -85,6 +89,28 @@ flowchart LR
 - **Frameless desktop window.** Both `backend/desktop_launcher.py` (`frameless=True`) and `src-tauri/tauri.conf.json` (`"decorations": false`) run without a Windows title bar.
 - **Hardened &amp; accessible.** Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`), Tauri CSP enabled, standardized JSON errors with no raw 500 tracebacks, `:focus-visible` outlines, skip-to-content link, `#live-region` announcements, `44×44px` touch targets on mobile, and manual display text color override with live WCAG contrast ratio calculation.
 - **Data portability &amp; backups.** One-click SQLite backup download, non-sensitive settings/alias export &amp; import, explicit-confirmation wipe, and an offline-only opt-in event log.
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/onboarding.png" alt="Sangeetham Operator onboarding — choose English or Tamil" width="460">
+  &nbsp;
+  <img src="docs/screenshots/remote.png" alt="Sangeetham Mobile Remote — enter 4-letter pairing code" width="180">
+</p>
+
+<p align="center">
+  <sub><b>Left:</b> Operator Desk first-launch language selector (English / தமிழ்) &nbsp;|&nbsp; <b>Right:</b> Mobile Remote pairing over local Wi-Fi</sub>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/display.png" alt="Sangeetham HDMI Display view" width="660">
+</p>
+
+<p align="center">
+  <sub>Fullscreen HDMI Display output (<code>/display</code>) — stays synced live over WebSocket</sub>
+</p>
 
 ---
 
