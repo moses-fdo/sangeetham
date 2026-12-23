@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -65,7 +66,19 @@ from .updater import APP_VERSION, check_github_update, download_and_launch_insta
 # App bootstrap
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="Sangeetham", version=APP_VERSION, docs_url="/api/docs")
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    _get_session()
+    _get_aligner()
+    try:
+        yield
+    finally:
+        global _audio_engine
+        if _audio_engine is not None:
+            _audio_engine.stop()
+
+
+app = FastAPI(title="Sangeetham", version=APP_VERSION, docs_url="/api/docs", lifespan=_lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -221,24 +234,6 @@ def _on_audio_telemetry(telemetry: dict[str, Any]) -> None:
             )
     except RuntimeError:
         pass
-
-
-# ---------------------------------------------------------------------------
-# Startup / shutdown
-# ---------------------------------------------------------------------------
-
-
-@app.on_event("startup")
-async def _startup() -> None:
-    _get_session()
-    _get_aligner()
-
-
-@app.on_event("shutdown")
-async def _shutdown() -> None:
-    global _audio_engine
-    if _audio_engine is not None:
-        _audio_engine.stop()
 
 
 # ---------------------------------------------------------------------------
