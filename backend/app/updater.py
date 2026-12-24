@@ -10,24 +10,34 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "0.3.1"
+APP_VERSION = "1.0.0-beta.1"
 DEFAULT_GITHUB_REPO = "moses-fdo/sangeetham"
 MAX_INSTALLER_BYTES = 250 * 1024 * 1024  # 250 MB safety cap
 
 
-def _parse_version(raw: str) -> tuple[int, ...]:
+def _parse_version(raw: str) -> tuple[tuple[int, ...], int, int]:
     cleaned = raw.strip().lstrip("vV")
-    nums = [int(p) for p in re.findall(r"\d+", cleaned)[:4]]
-    return tuple(nums) if nums else (0,)
+    m = re.match(r"^(\d+(?:\.\d+)*)(?:-([A-Za-z]+)\.?(\d+)?)?", cleaned)
+    if not m:
+        nums = [int(p) for p in re.findall(r"\d+", cleaned)[:3]]
+        return (tuple(nums) if nums else (0,), 1, 0)
+    core = tuple(int(p) for p in m.group(1).split(".")[:3])
+    pre_label = m.group(2)
+    pre_num = int(m.group(3)) if m.group(3) else 0
+    # Final releases (1) always sort newer than pre-releases (0) of the same core version.
+    is_final = 0 if pre_label else 1
+    return (core, is_final, pre_num)
 
 
 def _is_newer(latest: str, current: str) -> bool:
-    lv = list(_parse_version(latest))
-    cv = list(_parse_version(current))
+    lcore, lfinal, lpre = _parse_version(latest)
+    ccore, cfinal, cpre = _parse_version(current)
+    lv = list(lcore)
+    cv = list(ccore)
     max_len = max(len(lv), len(cv))
     lv.extend([0] * (max_len - len(lv)))
     cv.extend([0] * (max_len - len(cv)))
-    return tuple(lv) > tuple(cv)
+    return (tuple(lv), lfinal, lpre) > (tuple(cv), cfinal, cpre)
 
 
 def _normalize_repo(repo: str) -> str:

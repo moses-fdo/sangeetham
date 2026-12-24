@@ -54,7 +54,7 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
 DEFAULT_CATALOG_URL = (
-    "https://github.com/moses-fdo/sangeetham/releases/download/v0.3.1/songs_catalog.json"
+    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.1/songs_catalog.json"
 )
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
