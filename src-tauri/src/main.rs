@@ -13,6 +13,16 @@ struct SidecarState(Mutex<Option<CommandChild>>);
 fn kill_sidecar(state: &SidecarState) {
     if let Ok(mut guard) = state.0.lock() {
         if let Some(child) = guard.take() {
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                let pid = child.pid();
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status();
+            }
             let _ = child.kill();
         }
     }
@@ -69,10 +79,10 @@ fn launch_uninstaller(app: AppHandle, sidecar: State<'_, SidecarState>) -> Resul
         );
     }
 
-    kill_sidecar(&sidecar);
     Command::new(&uninstaller)
         .spawn()
         .map_err(|e| format!("Failed to launch uninstaller: {e}"))?;
+    kill_sidecar(&sidecar);
     app.exit(0);
     Ok(())
 }

@@ -559,6 +559,9 @@ class SessionManager:
             font = payload.get("display_font")
             scale = payload.get("display_font_scale")
             bg = payload.get("display_bg")
+
+            # Validate the complete payload before mutating state or persisting settings.
+            new_font: str | None = None
             if isinstance(font, str):
                 cleaned_font = font.strip()
                 is_builtin = cleaned_font in ("noto_tamil", "sans", "serif", "mono")
@@ -570,16 +573,16 @@ class SessionManager:
                     and ".." not in cleaned_font
                 )
                 if is_builtin or is_pack_font:
-                    self.display_font = cleaned_font
-                    set_setting(self.conn, "display_font", cleaned_font)
+                    new_font = cleaned_font
+
+            new_scale: float | None = None
             if scale is not None:
                 try:
-                    self.display_font_scale = max(0.65, min(1.5, float(scale)))
-                    set_setting(
-                        self.conn, "display_font_scale", str(self.display_font_scale)
-                    )
+                    new_scale = max(0.65, min(1.5, float(scale)))
                 except (TypeError, ValueError):
                     return (False, "invalid_scale")
+
+            new_bg: str | None = None
             if isinstance(bg, str) and bg.strip():
                 cleaned_bg = bg.strip()
                 if cleaned_bg.startswith("data:image/"):
@@ -590,32 +593,80 @@ class SessionManager:
                     max_len = 1024
                 else:
                     max_len = 64
-                self.display_bg = cleaned_bg[:max_len]
-                set_setting(self.conn, "display_bg", self.display_bg)
+                new_bg = cleaned_bg[:max_len]
+
+            new_speed: float | None = None
             if "display_bg_speed" in payload:
                 try:
-                    speed_val = float(payload["display_bg_speed"])
-                    self.display_bg_speed = round(max(0.25, min(2.0, speed_val)), 2)
-                    set_setting(self.conn, "display_bg_speed", str(self.display_bg_speed))
+                    new_speed = round(max(0.25, min(2.0, float(payload["display_bg_speed"]))), 2)
                 except (TypeError, ValueError):
                     return (False, "invalid_bg_speed")
+
+            new_aspect: str | None = None
             if "display_aspect_ratio" in payload:
                 ar_val = str(payload["display_aspect_ratio"] or "").strip()
                 if ar_val not in ("16:9", "4:3", "16:10", "21:9", "9:16"):
                     return (False, "invalid_aspect_ratio")
-                self.display_aspect_ratio = ar_val
-                set_setting(self.conn, "display_aspect_ratio", ar_val)
+                new_aspect = ar_val
+
+            new_bg_mode: str | None = None
             if "display_bg_mode" in payload:
                 bg_mode = str(payload.get("display_bg_mode") or "").strip()
                 if bg_mode in ("normal", "random", "blank"):
-                    self.display_bg_mode = bg_mode
-                    set_setting(self.conn, "display_bg_mode", bg_mode)
-                    if bg_mode == "random":
-                        chosen = pick_random_background(self.display_bg)
-                        if chosen:
-                            self.display_bg = chosen["url"]
-                            set_setting(self.conn, "display_bg", self.display_bg)
-                            self._last_random_song_id = self.active_song_id
+                    new_bg_mode = bg_mode
+
+            new_tc: str | None = None
+            if "display_text_color_override" in payload:
+                raw_tc = str(payload.get("display_text_color_override") or "").strip()
+                if raw_tc == "":
+                    new_tc = ""
+                elif len(raw_tc) in (4, 7, 9) and raw_tc.startswith("#") and all(
+                    c in "0123456789abcdefABCDEF" for c in raw_tc[1:]
+                ):
+                    new_tc = raw_tc
+                else:
+                    return (False, "invalid_text_color")
+
+            new_logo: str | None = None
+            if "display_logo" in payload:
+                raw_logo = payload.get("display_logo")
+                if raw_logo is None or raw_logo == "":
+                    new_logo = ""
+                elif isinstance(raw_logo, str) and raw_logo.strip():
+                    cleaned_logo = raw_logo.strip()
+                    if cleaned_logo.startswith("data:image/"):
+                        if len(cleaned_logo) > 2500000:
+                            return (False, "logo_too_large")
+                        new_logo = cleaned_logo
+                    elif cleaned_logo.startswith(("http://", "https://", "/api/v1/display/logo")):
+                        new_logo = cleaned_logo[:1024]
+                    else:
+                        return (False, "invalid_logo_url")
+
+            if new_font is not None:
+                self.display_font = new_font
+                set_setting(self.conn, "display_font", new_font)
+            if new_scale is not None:
+                self.display_font_scale = new_scale
+                set_setting(self.conn, "display_font_scale", str(new_scale))
+            if new_bg is not None:
+                self.display_bg = new_bg
+                set_setting(self.conn, "display_bg", new_bg)
+            if new_speed is not None:
+                self.display_bg_speed = new_speed
+                set_setting(self.conn, "display_bg_speed", str(new_speed))
+            if new_aspect is not None:
+                self.display_aspect_ratio = new_aspect
+                set_setting(self.conn, "display_aspect_ratio", new_aspect)
+            if new_bg_mode is not None:
+                self.display_bg_mode = new_bg_mode
+                set_setting(self.conn, "display_bg_mode", new_bg_mode)
+                if new_bg_mode == "random":
+                    chosen = pick_random_background(self.display_bg)
+                    if chosen:
+                        self.display_bg = chosen["url"]
+                        set_setting(self.conn, "display_bg", self.display_bg)
+                        self._last_random_song_id = self.active_song_id
             if "display_auto_contrast" in payload:
                 self.display_auto_contrast = bool(payload.get("display_auto_contrast"))
                 set_setting(
@@ -623,35 +674,12 @@ class SessionManager:
                     "display_auto_contrast",
                     "1" if self.display_auto_contrast else "0",
                 )
-            if "display_text_color_override" in payload:
-                raw_tc = str(payload.get("display_text_color_override") or "").strip()
-                if raw_tc == "":
-                    self.display_text_color_override = ""
-                    set_setting(self.conn, "display_text_color_override", "")
-                elif len(raw_tc) in (4, 7, 9) and raw_tc.startswith("#") and all(
-                    c in "0123456789abcdefABCDEF" for c in raw_tc[1:]
-                ):
-                    self.display_text_color_override = raw_tc
-                    set_setting(self.conn, "display_text_color_override", raw_tc)
-                else:
-                    return (False, "invalid_text_color")
-            if "display_logo" in payload:
-                raw_logo = payload.get("display_logo")
-                if raw_logo is None or raw_logo == "":
-                    self.display_logo = ""
-                    set_setting(self.conn, "display_logo", "")
-                elif isinstance(raw_logo, str) and raw_logo.strip():
-                    cleaned_logo = raw_logo.strip()
-                    if cleaned_logo.startswith("data:image/"):
-                        if len(cleaned_logo) > 2500000:
-                            return (False, "logo_too_large")
-                        self.display_logo = cleaned_logo
-                        set_setting(self.conn, "display_logo", self.display_logo)
-                    elif cleaned_logo.startswith(("http://", "https://", "/api/v1/display/logo")):
-                        self.display_logo = cleaned_logo[:1024]
-                        set_setting(self.conn, "display_logo", self.display_logo)
-                    else:
-                        return (False, "invalid_logo_url")
+            if new_tc is not None:
+                self.display_text_color_override = new_tc
+                set_setting(self.conn, "display_text_color_override", new_tc)
+            if new_logo is not None:
+                self.display_logo = new_logo
+                set_setting(self.conn, "display_logo", new_logo)
             self._bump()
             return (True, None)
 
@@ -714,8 +742,14 @@ class SessionManager:
             return (True, None)
 
         if name == "jump_to_verse":
+            trans = payload.get("translation")
+            if not trans:
+                has_ta = self.conn.execute(
+                    "SELECT 1 FROM bible_verses WHERE translation_code = 'TA' LIMIT 1"
+                ).fetchone()
+                trans = "TA" if has_ta else "TA_DEMO"
             ok = self._jump_to_verse(
-                str(payload.get("translation", "TA")),
+                str(trans),
                 int(payload.get("book_number", 0)),
                 int(payload.get("chapter", 0)),
                 int(payload.get("verse", 0)),
@@ -728,8 +762,14 @@ class SessionManager:
             return (True, None)
 
         if name == "standby_log":
+            trans = payload.get("translation")
+            if not trans:
+                has_ta = self.conn.execute(
+                    "SELECT 1 FROM bible_verses WHERE translation_code = 'TA' LIMIT 1"
+                ).fetchone()
+                trans = "TA" if has_ta else "TA_DEMO"
             entry = self.log_standby_verse(
-                str(payload.get("translation", "TA")),
+                str(trans),
                 int(payload.get("book_number", 0)),
                 int(payload.get("chapter", 0)),
                 int(payload.get("verse", 0)),

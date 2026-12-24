@@ -1699,6 +1699,18 @@ async def save_settings(request: Request) -> JSONResponse:
         raise HTTPException(status_code=400, detail="invalid_display_bg_mode")
     if "display_lang" in body and body["display_lang"] not in ("ta", "tanglish", "bilingual"):
         raise HTTPException(status_code=400, detail="invalid_display_lang")
+    validated_bg_speed: float | None = None
+    if "display_bg_speed" in body:
+        try:
+            validated_bg_speed = round(max(0.25, min(2.0, float(body["display_bg_speed"]))), 2)
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="invalid_bg_speed")
+    validated_aspect_ratio: str | None = None
+    if "display_aspect_ratio" in body:
+        ar_val = str(body["display_aspect_ratio"] or "").strip()
+        if ar_val not in ("16:9", "4:3", "16:10", "21:9", "9:16"):
+            raise HTTPException(status_code=400, detail="invalid_aspect_ratio")
+        validated_aspect_ratio = ar_val
 
     for k, v in body.items():
         if k in allowed_text:
@@ -1740,17 +1752,11 @@ async def save_settings(request: Request) -> JSONResponse:
     if "display_bg_mode" in body:
         session.display_bg_mode = str(body["display_bg_mode"])
         display_changed = True
-    if "display_bg_speed" in body:
-        try:
-            session.display_bg_speed = round(max(0.25, min(2.0, float(body["display_bg_speed"]))), 2)
-            display_changed = True
-        except (ValueError, TypeError):
-            raise HTTPException(status_code=400, detail="invalid_bg_speed")
-    if "display_aspect_ratio" in body:
-        ar_val = str(body["display_aspect_ratio"] or "").strip()
-        if ar_val not in ("16:9", "4:3", "16:10", "21:9", "9:16"):
-            raise HTTPException(status_code=400, detail="invalid_aspect_ratio")
-        session.display_aspect_ratio = ar_val
+    if validated_bg_speed is not None:
+        session.display_bg_speed = validated_bg_speed
+        display_changed = True
+    if validated_aspect_ratio is not None:
+        session.display_aspect_ratio = validated_aspect_ratio
         display_changed = True
     if "display_auto_contrast" in body:
         session.display_auto_contrast = str(body["display_auto_contrast"]).lower() not in ("0", "false", "no")
@@ -2358,18 +2364,15 @@ async def list_local_events(limit: int = Query(default=50, ge=1, le=500)) -> JSO
 @app.get("/api/v1/updates/check")
 async def update_check(request: Request, repo: str | None = Query(default=None)) -> JSONResponse:
     _require_loopback(request)
-    from .db import get_setting
-
-    saved_repo = get_setting(_get_conn(), "update_github_repo") or DEFAULT_GITHUB_REPO
-    return JSONResponse(check_github_update(repo=repo or saved_repo))
+    if repo and repo.strip() != DEFAULT_GITHUB_REPO:
+        raise HTTPException(status_code=400, detail="unsupported_github_repo")
+    return JSONResponse(check_github_update(repo=DEFAULT_GITHUB_REPO))
 
 
 @app.get("/api/v1/updates/repo")
 async def get_update_repo(request: Request) -> JSONResponse:
     _require_loopback(request)
-    from .db import get_setting
-
-    return JSONResponse({"repo": get_setting(_get_conn(), "update_github_repo") or DEFAULT_GITHUB_REPO})
+    return JSONResponse({"repo": DEFAULT_GITHUB_REPO})
 
 
 @app.put("/api/v1/updates/repo")
@@ -2379,7 +2382,7 @@ async def set_update_repo(request: Request) -> JSONResponse:
 
     body = await request.json()
     repo = str(body.get("repo") or "").strip()
-    if not is_valid_repo(repo):
+    if not is_valid_repo(repo) or repo != DEFAULT_GITHUB_REPO:
         raise HTTPException(status_code=400, detail="invalid_github_repo")
     set_setting(_get_conn(), "update_github_repo", repo)
     return JSONResponse({"ok": True, "repo": repo})

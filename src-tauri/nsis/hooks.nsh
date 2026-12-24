@@ -21,7 +21,7 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
-  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Do you also want to delete your local Sangeetham songs, playlists, and settings?" IDNO skip_data_delete
+  MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Do you also want to delete your local Sangeetham songs, playlists, and settings?" /SD IDNO IDNO skip_data_delete
     RMDir /r "$LOCALAPPDATA\Sangeetham"
     RMDir /r "$APPDATA\com.sangeetham.desktop"
   skip_data_delete:

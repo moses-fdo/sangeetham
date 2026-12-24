@@ -57,7 +57,7 @@ def test_frontend_api_routes_all_exist() -> None:
         if not jf.exists():
             continue
         text = jf.read_text(encoding="utf-8")
-        for call in sorted(set(re.findall(r"/api/v1/[a-zA-Z0-9_/\-${}?=&.]*", text))):
+        for call in sorted(set(re.findall(r"/api/v1/(?:\$\{[^}]*\}|[a-zA-Z0-9_/\-?=&.])+", text))):
             checked += 1
             if call.endswith("/"):
                 if any(r.startswith(call) for r in route_paths):
@@ -68,10 +68,6 @@ def test_frontend_api_routes_all_exist() -> None:
                 continue
             nc = norm(call)
             if nc in norm_routes:
-                continue
-            # Handle template strings like /api/v1/songs/${id}
-            prefix = call.split("${")[0].rstrip("/")
-            if "${" in call and any(nr.startswith(prefix + "/{x}") for nr in norm_routes):
                 continue
             # Handle /api/v1/updates/check${qs}
             if re.match(r"^/api/v1/updates/check\$\{", call) and "/api/v1/updates/check" in norm_routes:
