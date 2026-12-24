@@ -129,9 +129,48 @@ html[data-theme="light"] .sg-conf-pill.is-mid {
   gap: 8px !important;
 }
 
-/* Hide redundant Normal / Random / Blank row (controlled by Broadcast Deck) */
-[data-tour="panel-backgrounds"] .dw-panel-body > .ws-seg:first-child {
+/* Hide redundant Normal / Random / Blank row (replaced by clean Same / Random bar) */
+[data-tour="panel-backgrounds"] .dw-panel-body > .ws-seg {
   display: none !important;
+}
+
+.sg-bg-mode-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sg-bg-mode-btn {
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sg-bg-mode-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.sg-bg-mode-btn.is-active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .sg-bg-mode-btn:not(.is-active) {
+  color: #000000;
 }
 
 /* Polished single-row filter + action toolbar */

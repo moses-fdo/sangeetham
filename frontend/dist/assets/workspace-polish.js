@@ -242,11 +242,67 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 3. Reworked Efficient Backgrounds Panel (lazy videos + active LIVE ring + +Pic)
+  // 3. Reworked Efficient Backgrounds Panel (Same / Random + lazy videos + LIVE + +Pic)
   // ---------------------------------------------------------------------------
+  function hideLinesPerSlideSetting() {
+    document.querySelectorAll(".vss-row").forEach((row) => {
+      const txt = (row.textContent || "").toLowerCase();
+      if (txt.includes("lines per slide")) {
+        if (row.style.display !== "none") row.style.display = "none";
+      }
+    });
+  }
+
+  async function setBgMode(mode) {
+    try {
+      await fetch("/api/v1/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role: "operator",
+          command: "set_display_style",
+          payload: { display_bg_mode: mode },
+        }),
+      });
+      if (latestState) latestState.display_bg_mode = mode;
+      enhanceBackgroundsPanel();
+    } catch {}
+  }
+
   function enhanceBackgroundsPanel() {
+    hideLinesPerSlideSetting();
     const panel = document.querySelector('[data-tour="panel-backgrounds"]');
     if (!panel) return;
+    const body = panel.querySelector(".dw-panel-body");
+
+    // Mount clean 2-button Same / Random mode bar at the top of Backgrounds
+    let modeBar = panel.querySelector(".sg-bg-mode-bar");
+    if (body && !modeBar) {
+      modeBar = document.createElement("div");
+      modeBar.className = "sg-bg-mode-bar";
+      modeBar.setAttribute("role", "group");
+      modeBar.setAttribute("aria-label", "Background mode per song");
+      [
+        { mode: "normal", label: "Same", title: "Keep the same background for every song" },
+        { mode: "random", label: "Random", title: "Pick a random background for each song" },
+      ].forEach(({ mode, label, title }) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sg-bg-mode-btn";
+        b.dataset.bgMode = mode;
+        b.textContent = label;
+        b.title = title;
+        b.addEventListener("click", () => setBgMode(mode));
+        modeBar.appendChild(b);
+      });
+      body.insertBefore(modeBar, body.firstChild);
+    }
+    if (modeBar) {
+      const curMode = (latestState && latestState.display_bg_mode) === "random" ? "random" : "normal";
+      modeBar.querySelectorAll(".sg-bg-mode-btn").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.bgMode === curMode);
+      });
+    }
 
     // Add compact + Pic button right beside Shuffle
     const shufBtn = [...panel.querySelectorAll("button")].find((b) =>

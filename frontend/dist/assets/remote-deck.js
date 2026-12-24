@@ -26,6 +26,11 @@
   let bibleTimer = null;
   let bgFilter = "all"; // all | video | photo
   let sessionCode = "";
+  let usearchOpen = false;
+  let usearchQuery = "";
+  let usearchSongs = [];
+  let usearchBible = [];
+  let usearchTimer = null;
 
   function getSessionCode() {
     try {
@@ -450,7 +455,23 @@
     colSec.appendChild(colRow);
     container.appendChild(colSec);
 
-    // Quick Toggles: Bilingual Bible & Voice Listening
+    // Quick Toggles: Background Mode (Same / Random)
+    const bgModeSec = makeEl("div", "sgr-section");
+    bgModeSec.appendChild(makeEl("div", "sgr-sec-lbl", "Background Per Song"));
+    const bgModeRow = makeEl("div", "sgr-seg-row cols-2");
+    const isRand = st.display_bg_mode === "random";
+    const sameBtn = makeEl("button", "sgr-chip" + (!isRand ? " is-active" : ""), "Same");
+    sameBtn.type = "button";
+    sameBtn.addEventListener("click", () => sendCmd("set_display_style", { display_bg_mode: "normal" }));
+    const randBtn = makeEl("button", "sgr-chip" + (isRand ? " is-active" : ""), "Random");
+    randBtn.type = "button";
+    randBtn.addEventListener("click", () => sendCmd("set_display_style", { display_bg_mode: "random" }));
+    bgModeRow.appendChild(sameBtn);
+    bgModeRow.appendChild(randBtn);
+    bgModeSec.appendChild(bgModeRow);
+    container.appendChild(bgModeSec);
+
+    // Quick Toggles: Bilingual Bible & Voice Listening & Appearance
     const tgSec = makeEl("div", "sgr-section");
     tgSec.appendChild(makeEl("div", "sgr-sec-lbl", "Live Tools"));
     const tgRow = makeEl("div", "sgr-seg-row cols-2");
@@ -465,6 +486,22 @@
     tgRow.appendChild(biBtn);
     tgRow.appendChild(micBtn);
     tgSec.appendChild(tgRow);
+
+    const curTheme = window.SangeethamTheme ? window.SangeethamTheme.get() : "dark";
+    const thRow = makeEl("div", "sgr-seg-row cols-2");
+    [
+      ["dark", "Dark"],
+      ["light", "Light"],
+    ].forEach(([mode, label]) => {
+      const b = makeEl("button", "sgr-chip" + (curTheme === mode ? " is-active" : ""), label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        if (window.SangeethamTheme) window.SangeethamTheme.set(mode);
+        render();
+      });
+      thRow.appendChild(b);
+    });
+    tgSec.appendChild(thRow);
     container.appendChild(tgSec);
   }
 
@@ -521,14 +558,13 @@
     hdr.appendChild(status);
 
     const actions = makeEl("div", "sgr-hdr-actions");
-    const thBtn = makeEl("button", "sgr-icon-btn", theme === "dark" ? "☀" : "☾");
-    thBtn.type = "button";
-    thBtn.title = "Switch theme";
-    thBtn.addEventListener("click", () => {
-      if (window.SangeethamTheme) window.SangeethamTheme.set(theme === "dark" ? "light" : "dark");
-      render();
-    });
-    actions.appendChild(thBtn);
+    const searchBtn = makeEl("button", "sgr-icon-btn");
+    searchBtn.type = "button";
+    searchBtn.title = "Universal search (Songs & Bible)";
+    searchBtn.setAttribute("aria-label", "Universal search");
+    searchBtn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>`;
+    searchBtn.addEventListener("click", openUniversalSearch);
+    actions.appendChild(searchBtn);
     hdr.appendChild(actions);
     appEl.appendChild(hdr);
 
@@ -587,6 +623,18 @@
       row.appendChild(biBtn);
       body.appendChild(row);
     } else if (activeTab === "bg") {
+      const modeRow = makeEl("div", "sgr-seg-row cols-2");
+      const isRand = st.display_bg_mode === "random";
+      const sameBtn = makeEl("button", "sgr-chip" + (!isRand ? " is-active" : ""), "Same");
+      sameBtn.type = "button";
+      sameBtn.addEventListener("click", () => sendCmd("set_display_style", { display_bg_mode: "normal" }));
+      const randBtn = makeEl("button", "sgr-chip" + (isRand ? " is-active" : ""), "Random");
+      randBtn.type = "button";
+      randBtn.addEventListener("click", () => sendCmd("set_display_style", { display_bg_mode: "random" }));
+      modeRow.appendChild(sameBtn);
+      modeRow.appendChild(randBtn);
+      body.appendChild(modeRow);
+
       const row = makeEl("div", "sgr-seg-row cols-3");
       [
         ["all", "All"],
@@ -639,7 +687,133 @@
     appEl.appendChild(foot);
   }
 
+  function closeUniversalSearch() {
+    usearchOpen = false;
+    const old = document.getElementById("sgr-usearch-backdrop");
+    if (old) old.remove();
+  }
+
+  function renderUniversalSearchResults() {
+    const list = document.getElementById("sgr-usearch-list");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!usearchQuery.trim()) {
+      list.appendChild(makeEl("div", "sgr-empty", "Type any Tamil, Tanglish, English song or Bible verse (e.g. yesuve, John 3:16)."));
+      return;
+    }
+    if (usearchSongs.length > 0) {
+      list.appendChild(makeEl("div", "sgr-usearch-grp", `Songs (${usearchSongs.length})`));
+      usearchSongs.forEach((s) => {
+        const card = makeEl("button", "sgr-card");
+        card.type = "button";
+        const top = makeEl("div", "sgr-card-top");
+        top.appendChild(makeEl("span", "sgr-card-title", s.title || "Untitled"));
+        const right = document.createElement("span");
+        right.style.display = "inline-flex";
+        right.style.gap = "5px";
+        right.style.alignItems = "center";
+        right.style.flexShrink = "0";
+        if (typeof s.confidence === "number") {
+          right.appendChild(makeEl("span", "sgr-pill" + confClass(s.confidence), `${s.confidence}%`));
+        }
+        right.appendChild(makeEl("span", "sgr-pill", s.language === "en" ? "EN" : s.language === "mixed" ? "TA/EN" : "TA"));
+        top.appendChild(right);
+        card.appendChild(top);
+        card.addEventListener("click", () => {
+          sendCmd("select_song", { song_id: s.id });
+          closeUniversalSearch();
+          activeTab = "slides";
+          render();
+        });
+        list.appendChild(card);
+      });
+    }
+    if (usearchBible.length > 0) {
+      list.appendChild(makeEl("div", "sgr-usearch-grp", `Bible (${usearchBible.length})`));
+      usearchBible.forEach((v) => {
+        const card = makeEl("button", "sgr-card");
+        card.type = "button";
+        const top = makeEl("div", "sgr-card-top");
+        top.appendChild(makeEl("span", "sgr-card-title", `${v.book_name || ""} ${v.chapter}:${v.verse}`));
+        top.appendChild(makeEl("span", "sgr-pill", v.translation_code || ""));
+        card.appendChild(top);
+        card.appendChild(makeEl("div", "sgr-card-lines", v.text || ""));
+        card.addEventListener("click", () => {
+          sendCmd("jump_to_verse", {
+            translation: v.translation_code,
+            book_number: v.book_number,
+            chapter: v.chapter,
+            verse: v.verse,
+          });
+          closeUniversalSearch();
+        });
+        list.appendChild(card);
+      });
+    }
+    if (!usearchSongs.length && !usearchBible.length) {
+      list.appendChild(makeEl("div", "sgr-empty", "No matching songs or Bible verses."));
+    }
+  }
+
+  async function runUniversalSearch(q) {
+    usearchQuery = q;
+    const trimmed = (q || "").trim();
+    if (!trimmed) {
+      usearchSongs = [];
+      usearchBible = [];
+      renderUniversalSearchResults();
+      return;
+    }
+    try {
+      const [sRes, bRes] = await Promise.all([
+        fetch(`/api/v1/songs?q=${encodeURIComponent(trimmed)}&limit=15`),
+        fetch(`/api/v1/bible/search?q=${encodeURIComponent(trimmed)}&limit=10`),
+      ]);
+      usearchSongs = sRes.ok ? ((await sRes.json()).items || []) : [];
+      usearchBible = bRes.ok ? ((await bRes.json()).items || []) : [];
+      renderUniversalSearchResults();
+    } catch {}
+  }
+
+  function openUniversalSearch() {
+    closeUniversalSearch();
+    usearchOpen = true;
+    const bd = makeEl("div");
+    bd.id = "sgr-usearch-backdrop";
+    bd.setAttribute("role", "dialog");
+    bd.setAttribute("aria-modal", "true");
+    bd.setAttribute("aria-label", "Universal search");
+
+    const top = makeEl("div", "sgr-usearch-top");
+    const inp = makeEl("input", "sgr-search-input");
+    inp.type = "search";
+    inp.placeholder = "Search songs (Tamil/Tanglish/EN) or Bible…";
+    inp.value = usearchQuery;
+    inp.addEventListener("input", (e) => {
+      if (usearchTimer) clearTimeout(usearchTimer);
+      usearchTimer = setTimeout(() => runUniversalSearch(e.target.value), 160);
+    });
+    const closeBtn = makeEl("button", "sgr-icon-btn", "×");
+    closeBtn.type = "button";
+    closeBtn.style.fontSize = "20px";
+    closeBtn.setAttribute("aria-label", "Close search");
+    closeBtn.addEventListener("click", closeUniversalSearch);
+    top.appendChild(inp);
+    top.appendChild(closeBtn);
+
+    const list = makeEl("div", "sgr-usearch-list");
+    list.id = "sgr-usearch-list";
+    bd.appendChild(top);
+    bd.appendChild(list);
+    document.body.appendChild(bd);
+    renderUniversalSearchResults();
+    setTimeout(() => inp.focus(), 40);
+  }
+
   function boot() {
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && usearchOpen) closeUniversalSearch();
+    });
     loadInitial().then(() => {
       connectWs();
       render();

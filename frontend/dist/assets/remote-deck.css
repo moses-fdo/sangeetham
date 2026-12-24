@@ -593,3 +593,48 @@ html[data-theme="light"] .sgr-pad-next {
   border-color: var(--accent);
   color: #ffffff;
 }
+
+/* Universal Search Modal on Mobile /remote */
+#sgr-usearch-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.sgr-usearch-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sgr-usearch-top .sgr-search-input {
+  flex: 1;
+}
+
+.sgr-usearch-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sgr-usearch-grp {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+  padding: 6px 2px 2px;
+}
+
+html[data-theme="light"] .sgr-usearch-grp {
+  color: rgba(255, 255, 255, 0.85);
+}

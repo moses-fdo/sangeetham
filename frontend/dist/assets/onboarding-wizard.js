@@ -158,7 +158,7 @@
       step: 0,
       appLang: safeGet(APP_LANG_KEY, "en") === "ta" ? "ta" : "en",
       churchName: safeGet(CHURCH_KEY, ""),
-      displayLang: "bilingual",
+      displayLang: "ta",
       linesPerSlide: 4,
       displayFont: "noto_tamil",
       displayFontScale: 1.0,
@@ -438,35 +438,14 @@
 
         const f1 = el("div", "sg-wiz-field");
         f1.appendChild(el("label", "sg-wiz-label", t.displayLang));
-        f1.appendChild(
-          makeChips(
-            [
-              { value: "ta", label: "தமிழ்", sub: "Tamil only" },
-              { value: "tanglish", label: "Tanglish", sub: "Latin script" },
-              { value: "bilingual", label: "Bilingual", sub: "Tamil + Tanglish" },
-            ],
-            state.displayLang,
-            (v) => (state.displayLang = v)
-          )
-        );
+        const lockNote = el("div", "sg-wiz-hint", "Always projects Tamil for Tamil songs, and English for English songs.");
+        lockNote.style.marginTop = "2px";
+        f1.appendChild(lockNote);
         body.appendChild(f1);
 
         const row = el("div", "sg-wiz-row");
-        const fLines = el("div", "sg-wiz-field");
-        fLines.appendChild(el("label", "sg-wiz-label", t.linesPerSlide));
-        fLines.appendChild(
-          makeChips(
-            [
-              { value: 2, label: "2 lines" },
-              { value: 4, label: "4 lines" },
-            ],
-            state.linesPerSlide,
-            (v) => (state.linesPerSlide = v)
-          )
-        );
-        row.appendChild(fLines);
-
         const fFont = el("div", "sg-wiz-field");
+        fFont.style.gridColumn = "1 / -1";
         fFont.appendChild(el("label", "sg-wiz-label", t.fontFamily));
         const sel = el("select", "sg-wiz-select");
         [
@@ -804,7 +783,7 @@
         body.appendChild(el("h2", "sg-wiz-title", t.s6Title));
         body.appendChild(el("p", "sg-wiz-sub", t.s6Sub));
 
-        const dispLabels = { ta: "Tamil only", tanglish: "Tanglish", bilingual: "Bilingual" };
+        const dispLabels = { ta: "Tamil (English for EN songs)" };
         const bgLabels = { normal: "Normal", random: "Random", blank: "Blank" };
         const ctrlLabels = { manual: "Manual", semi_auto: "Semi-Auto", auto: "Auto" };
         const builtinFonts = { noto_tamil: "Noto Sans Tamil", sans: "System Sans", serif: "Serif", mono: "Monospace" };
@@ -815,8 +794,7 @@
         [
           ["UI Language", state.appLang === "ta" ? "தமிழ்" : "English"],
           ["Church Badge", state.churchName.trim() || "(none)"],
-          ["Display Language", dispLabels[state.displayLang] || state.displayLang],
-          ["Lines / Slide", `${state.linesPerSlide} lines`],
+          ["Display Language", "Tamil (English for EN songs)"],
           ["Font / Scale", `${fontLabel} (${Math.round(state.displayFontScale * 100)}%)`],
           ["Background", `${bgLabels[state.displayBgMode] || state.displayBgMode} · Dim ${state.displayDimmer}% · Margin ${state.displaySafeMargin}%`],
           ["Control Level", ctrlLabels[state.controlLevel] || state.controlLevel],

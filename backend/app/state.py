@@ -34,7 +34,7 @@ class SessionManager:
         self.mode = "song"
         self.control_level = "auto"
         self.display_state = "active"
-        self.display_lang = get_setting(conn, "display_lang", "bilingual") or "bilingual"
+        self.display_lang = "ta"
         self.display_font = get_setting(conn, "display_font", "noto_tamil") or "noto_tamil"
         try:
             self.display_font_scale = max(
@@ -576,11 +576,9 @@ class SessionManager:
             return (True, None)
 
         if name == "set_display_lang":
-            lang = payload.get("lang")
-            if lang not in ALLOWED_DISPLAY_LANG_MODES:
-                return (False, "invalid_display_lang")
-            self.display_lang = lang
-            set_setting(self.conn, "display_lang", lang)
+            # Projected script is locked to Tamil (or English for English songs) — no Tanglish/bilingual.
+            self.display_lang = "ta"
+            set_setting(self.conn, "display_lang", "ta")
             self._bump()
             return (True, None)
 

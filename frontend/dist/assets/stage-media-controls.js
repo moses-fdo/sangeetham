@@ -172,8 +172,30 @@
     const cls = kind === "song" ? "sg-trans-song" : "sg-trans-slide";
     document.querySelectorAll(".display-canvas").forEach((canvas) => {
       canvas.classList.remove("sg-trans-slide", "sg-trans-song");
-      void canvas.offsetWidth;
-      canvas.classList.add(cls);
+    });
+    // Restart animation on next frame to avoid synchronous layout reflow jerk in WebView2
+    requestAnimationFrame(() => {
+      document.querySelectorAll(".display-canvas").forEach((canvas) => {
+        canvas.classList.add(cls);
+      });
+    });
+  }
+
+  function replaceDefaultLogoWord() {
+    document.querySelectorAll(".display-canvas .display-logo-word").forEach((el) => {
+      if (el.dataset.sgLogoImg) return;
+      el.dataset.sgLogoImg = "1";
+      el.textContent = "";
+      const img = document.createElement("img");
+      img.src = "/assets/brand/default-logo.png";
+      img.alt = "Sangeetham";
+      img.className = "sg-default-logo-img";
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.justifyContent = "center";
+      el.style.width = "100%";
+      el.style.height = "100%";
+      el.appendChild(img);
     });
   }
 
@@ -516,6 +538,7 @@
     const obs = new MutationObserver(() => {
       mountMissingBgStages();
       suppressNativeVideos();
+      replaceDefaultLogoWord();
       applyAspectRatio(liveAspect);
       applySpeedToVideos(liveSpeed);
       updateSlidePositionBadge();
