@@ -10,6 +10,7 @@ Level 2 Standalone Native Desktop Launcher for Sangeetham.
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 import threading
@@ -17,6 +18,9 @@ import time
 import urllib.request
 import webbrowser
 from pathlib import Path
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("sangeetham.launcher")
 
 
 def _resolve_runtime_paths() -> Path:
@@ -75,7 +79,7 @@ def main() -> None:
             width=1380,
             height=840,
             min_size=(980, 620),
-            background_color="#121212",
+            background_color="#1b1d22",
             frameless=True,
             easy_drag=False,
             text_select=True,
@@ -96,7 +100,8 @@ def main() -> None:
             )
 
         webview.start(gui="edgechromium")
-    except Exception:
+    except Exception as exc:
+        logger.warning("WebView2 unavailable (%s); falling back to default browser.", exc)
         webbrowser.open(operator_url)
         try:
             while True:

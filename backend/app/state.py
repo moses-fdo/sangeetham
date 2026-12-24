@@ -48,8 +48,19 @@ class SessionManager:
         self.display_bg_mode = get_setting(conn, "display_bg_mode", "normal")
         if self.display_bg_mode not in ("normal", "random", "blank"):
             self.display_bg_mode = "normal"
+        try:
+            self.display_bg_speed = max(
+                0.25,
+                min(2.0, float(get_setting(conn, "display_bg_speed", "1.0") or "1.0")),
+            )
+        except ValueError:
+            self.display_bg_speed = 1.0
+        saved_ar = (get_setting(conn, "display_aspect_ratio", "16:9") or "16:9").strip()
+        self.display_aspect_ratio = saved_ar if saved_ar in ("16:9", "4:3", "16:10", "21:9", "9:16") else "16:9"
         self.display_auto_contrast = get_setting(conn, "display_auto_contrast", "1") != "0"
-        self._last_random_song_id = "#000000"
+        saved_tc = (get_setting(conn, "display_text_color_override", "") or "").strip()
+        self.display_text_color_override = saved_tc
+        self._last_random_song_id: str | None = None
         try:
             self.display_dimmer = max(
                 0, min(80, int(get_setting(conn, "display_dimmer", "0") or "0"))
@@ -81,6 +92,7 @@ class SessionManager:
         self.confidence: float | None = None
         self.probable_songs: list[dict[str, Any]] = []
         self.clients: dict[WebSocket, str] = {}
+        self.engine_status_provider: Any = None
 
         self._load_initial_song()
 
@@ -265,6 +277,24 @@ class SessionManager:
         return self.get_pairing_info()
 
     def build_snapshot(self) -> dict[str, Any]:
+        if callable(self.engine_status_provider):
+            st = self.engine_status_provider() or {}
+            engine_status = {
+                "backend": str(st.get("engine") or "manual"),
+                "model": st.get("model"),
+                "configured": bool(st.get("configured")),
+                "online": bool(st.get("running") and st.get("configured") and not st.get("last_error")),
+                "latency_ms": int(st.get("last_latency_ms") or 0),
+                "cpu_percent": 0,
+            }
+        else:
+            engine_status = {
+                "backend": "manual",
+                "configured": False,
+                "online": False,
+                "latency_ms": 0,
+                "cpu_percent": 0,
+            }
         return {
             "type": "state_snapshot",
             "revision": self.revision,
@@ -277,7 +307,10 @@ class SessionManager:
             "display_bg": self.display_bg,
             "display_logo": self.display_logo,
             "display_bg_mode": self.display_bg_mode,
+            "display_bg_speed": self.display_bg_speed,
+            "display_aspect_ratio": self.display_aspect_ratio,
             "display_auto_contrast": self.display_auto_contrast,
+            "display_text_color_override": self.display_text_color_override,
             "display_dimmer": self.display_dimmer,
             "display_safe_margin": self.display_safe_margin,
             "stage_message": self.stage_message,
@@ -286,12 +319,7 @@ class SessionManager:
             "audio_source": self.audio_source,
             "listening": self.listening,
             "pairing": self.get_pairing_info(),
-            "engine_status": {
-                "backend": "sarvam_saaras_v4",
-                "online": True,
-                "latency_ms": 0,
-                "cpu_percent": 0,
-            },
+            "engine_status": engine_status,
             "active_song": self.get_active_song_snapshot(),
             "active_bible": self.active_bible,
             "proposal": self.proposal,
@@ -555,13 +583,28 @@ class SessionManager:
             if isinstance(bg, str) and bg.strip():
                 cleaned_bg = bg.strip()
                 if cleaned_bg.startswith("data:image/"):
+                    if len(cleaned_bg) > 2500000:
+                        return (False, "background_image_too_large")
                     max_len = 2500000
-                elif cleaned_bg.startswith(("http://", "https://", "/api/v1/backgrounds/")):
+                elif cleaned_bg.startswith(("http://", "https://", "/api/v1/backgrounds/", "/api/v1/display/")):
                     max_len = 1024
                 else:
                     max_len = 64
                 self.display_bg = cleaned_bg[:max_len]
                 set_setting(self.conn, "display_bg", self.display_bg)
+            if "display_bg_speed" in payload:
+                try:
+                    speed_val = float(payload["display_bg_speed"])
+                    self.display_bg_speed = round(max(0.25, min(2.0, speed_val)), 2)
+                    set_setting(self.conn, "display_bg_speed", str(self.display_bg_speed))
+                except (TypeError, ValueError):
+                    return (False, "invalid_bg_speed")
+            if "display_aspect_ratio" in payload:
+                ar_val = str(payload["display_aspect_ratio"] or "").strip()
+                if ar_val not in ("16:9", "4:3", "16:10", "21:9", "9:16"):
+                    return (False, "invalid_aspect_ratio")
+                self.display_aspect_ratio = ar_val
+                set_setting(self.conn, "display_aspect_ratio", ar_val)
             if "display_bg_mode" in payload:
                 bg_mode = str(payload.get("display_bg_mode") or "").strip()
                 if bg_mode in ("normal", "random", "blank"):
@@ -580,6 +623,18 @@ class SessionManager:
                     "display_auto_contrast",
                     "1" if self.display_auto_contrast else "0",
                 )
+            if "display_text_color_override" in payload:
+                raw_tc = str(payload.get("display_text_color_override") or "").strip()
+                if raw_tc == "":
+                    self.display_text_color_override = ""
+                    set_setting(self.conn, "display_text_color_override", "")
+                elif len(raw_tc) in (4, 7, 9) and raw_tc.startswith("#") and all(
+                    c in "0123456789abcdefABCDEF" for c in raw_tc[1:]
+                ):
+                    self.display_text_color_override = raw_tc
+                    set_setting(self.conn, "display_text_color_override", raw_tc)
+                else:
+                    return (False, "invalid_text_color")
             if "display_logo" in payload:
                 raw_logo = payload.get("display_logo")
                 if raw_logo is None or raw_logo == "":
@@ -587,10 +642,16 @@ class SessionManager:
                     set_setting(self.conn, "display_logo", "")
                 elif isinstance(raw_logo, str) and raw_logo.strip():
                     cleaned_logo = raw_logo.strip()
-                    if cleaned_logo.startswith(("data:image/", "http://", "https://")):
-                        max_len = 2500000 if cleaned_logo.startswith("data:image/") else 1024
-                        self.display_logo = cleaned_logo[:max_len]
+                    if cleaned_logo.startswith("data:image/"):
+                        if len(cleaned_logo) > 2500000:
+                            return (False, "logo_too_large")
+                        self.display_logo = cleaned_logo
                         set_setting(self.conn, "display_logo", self.display_logo)
+                    elif cleaned_logo.startswith(("http://", "https://", "/api/v1/display/logo")):
+                        self.display_logo = cleaned_logo[:1024]
+                        set_setting(self.conn, "display_logo", self.display_logo)
+                    else:
+                        return (False, "invalid_logo_url")
             self._bump()
             return (True, None)
 
@@ -654,7 +715,7 @@ class SessionManager:
 
         if name == "jump_to_verse":
             ok = self._jump_to_verse(
-                str(payload.get("translation", "TA_DEMO")),
+                str(payload.get("translation", "TA")),
                 int(payload.get("book_number", 0)),
                 int(payload.get("chapter", 0)),
                 int(payload.get("verse", 0)),
@@ -668,7 +729,7 @@ class SessionManager:
 
         if name == "standby_log":
             entry = self.log_standby_verse(
-                str(payload.get("translation", "TA_DEMO")),
+                str(payload.get("translation", "TA")),
                 int(payload.get("book_number", 0)),
                 int(payload.get("chapter", 0)),
                 int(payload.get("verse", 0)),

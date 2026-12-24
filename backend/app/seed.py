@@ -461,7 +461,23 @@ def _upsert_song(conn: sqlite3.Connection, song: dict) -> None:
             )
 
 
-def seed_database(conn: sqlite3.Connection) -> None:
+def seed_database(conn: sqlite3.Connection, force_demo: bool = False) -> None:
+    import os
+
+    if not force_demo and os.environ.get("SANGEETHAM_SEED_DEMO", "").strip().lower() not in ("1", "true", "yes"):
+        # Ensure an active service row exists in production without injecting demo songs/verses.
+        svc_existing = conn.execute("SELECT COUNT(*) AS cnt FROM services").fetchone()["cnt"]
+        if svc_existing == 0:
+            conn.execute(
+                """
+                INSERT INTO services (id, name, service_date, status)
+                VALUES ('svc-default', 'Sunday Service', ?, 'active')
+                """,
+                (date.today().isoformat(),),
+            )
+            conn.commit()
+        return
+
     for song in SAMPLE_SONGS:
         _upsert_song(conn, song)
 

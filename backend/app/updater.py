@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -11,6 +12,7 @@ from typing import Any
 
 APP_VERSION = "0.3.0"
 DEFAULT_GITHUB_REPO = "moses-fdo/sangeetham"
+MAX_INSTALLER_BYTES = 250 * 1024 * 1024  # 250 MB safety cap
 
 
 def _parse_version(raw: str) -> tuple[int, ...]:
@@ -34,9 +36,66 @@ def _normalize_repo(repo: str) -> str:
     return cleaned
 
 
+def is_valid_repo(repo: str) -> bool:
+    return bool(re.match(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$", _normalize_repo(repo)))
+
+
+def _is_allowed_release_url(url: str, repo: str) -> bool:
+    normalized = _normalize_repo(repo)
+    allowed_prefixes = (
+        f"https://github.com/{normalized}/releases/download/",
+        "https://objects.githubusercontent.com/",
+    )
+    return url.startswith(allowed_prefixes)
+
+
+def _fetch_expected_sha256(assets: list[dict[str, Any]], target_name: str) -> str | None:
+    checksum_asset = None
+    for a in assets:
+        nm = str(a.get("name") or "").lower()
+        if nm in ("sha256sums.txt", "checksums.txt", f"{target_name.lower()}.sha256"):
+            checksum_asset = a
+            break
+    if not checksum_asset:
+        return None
+    url = str(checksum_asset.get("browser_download_url") or "")
+    if not url.startswith("https://github.com/"):
+        return None
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": f"Sangeetham/{APP_VERSION}"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            text = resp.read(65536).decode("utf-8", errors="ignore")
+        for line in text.splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            digest = parts[0].lower()
+            if not re.match(r"^[0-9a-f]{64}$", digest):
+                continue
+            if len(parts) == 1 or parts[-1].lstrip("*").lower() == target_name.lower():
+                return digest
+    except Exception:
+        return None
+    return None
+
+
+def _pick_release_asset(assets: list[dict[str, Any]]) -> dict[str, Any] | None:
+    for a in assets:
+        nm = str(a.get("name") or "").lower()
+        if nm.endswith(".exe") and (
+            "setup" in nm or "installer" in nm or "sangeetham" in nm
+        ):
+            return a
+    for a in assets:
+        nm = str(a.get("name") or "").lower()
+        if nm.endswith((".exe", ".msi")):
+            return a
+    return None
+
+
 def check_github_update(repo: str | None = None) -> dict[str, Any]:
     target_repo = _normalize_repo(repo or DEFAULT_GITHUB_REPO)
-    if not re.match(r"^[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+$", target_repo):
+    if not is_valid_repo(target_repo):
         return {
             "ok": False,
             "current_version": APP_VERSION,
@@ -56,7 +115,7 @@ def check_github_update(repo: str | None = None) -> dict[str, Any]:
 
     try:
         with urllib.request.urlopen(req, timeout=8) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+            data = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return {
@@ -87,22 +146,9 @@ def check_github_update(repo: str | None = None) -> dict[str, Any]:
     tag = str(data.get("tag_name") or "").strip()
     latest_version = tag.lstrip("vV") or APP_VERSION
     assets = data.get("assets") or []
-
-    picked_asset = None
-    for a in assets:
-        nm = str(a.get("name") or "").lower()
-        if nm.endswith(".exe") and (
-            "setup" in nm or "installer" in nm or "sangeetham" in nm or "sangeetham" in nm
-        ):
-            picked_asset = a
-            break
-
-    if not picked_asset:
-        for a in assets:
-            nm = str(a.get("name") or "").lower()
-            if nm.endswith((".exe", ".msi")):
-                picked_asset = a
-                break
+    picked_asset = _pick_release_asset(assets)
+    asset_name = str(picked_asset.get("name")) if picked_asset else None
+    sha256 = _fetch_expected_sha256(assets, asset_name) if asset_name else None
 
     return {
         "ok": True,
@@ -113,46 +159,89 @@ def check_github_update(repo: str | None = None) -> dict[str, Any]:
         "release_name": str(data.get("name") or tag or f"v{latest_version}"),
         "notes": str(data.get("body") or "").strip()[:1200],
         "html_url": str(data.get("html_url") or f"https://github.com/{target_repo}/releases"),
-        "asset_name": str(picked_asset.get("name")) if picked_asset else None,
+        "asset_name": asset_name,
         "asset_url": str(picked_asset.get("browser_download_url")) if picked_asset else None,
         "asset_size": int(picked_asset.get("size") or 0) if picked_asset else 0,
+        "sha256": sha256,
     }
 
 
-def download_and_launch_installer(asset_url: str, asset_name: str) -> dict[str, Any]:
-    if not asset_url.startswith("https://github.com/") and not asset_url.startswith(
-        "https://objects.githubusercontent.com/"
-    ):
+def download_and_launch_installer(
+    asset_url: str | None = None,
+    asset_name: str | None = None,
+    repo: str | None = None,
+    expected_sha256: str | None = None,
+) -> dict[str, Any]:
+    target_repo = _normalize_repo(repo or DEFAULT_GITHUB_REPO)
+    if not is_valid_repo(target_repo):
+        return {"ok": False, "error": "Invalid update repository."}
+
+    # Always verify the release asset directly against GitHub's release API
+    # rather than blindly trusting a client-supplied URL.
+    latest = check_github_update(repo=target_repo)
+    if not latest.get("ok"):
+        return {"ok": False, "error": latest.get("error") or "Could not verify release."}
+
+    verified_url = str(latest.get("asset_url") or "")
+    verified_name = str(latest.get("asset_name") or "")
+    verified_sha = str(latest.get("sha256") or expected_sha256 or "").lower().strip()
+
+    if not verified_url or not verified_name:
+        return {"ok": False, "error": "No installer asset found in the latest official release."}
+
+    if asset_url and asset_url != verified_url:
         return {
             "ok": False,
-            "error": "Only official GitHub release downloads are allowed.",
+            "error": "Installer URL does not match the official latest GitHub release.",
         }
 
-    safe_name = Path(asset_name or "Sangeetham-Setup.exe").name
-    if not safe_name.lower().endswith((".exe", ".msi")):
+    if not _is_allowed_release_url(verified_url, target_repo):
         return {
             "ok": False,
-            "error": "Installer must be a .exe or .msi file.",
+            "error": "Only official GitHub release downloads for this repository are allowed.",
         }
+
+    safe_name = Path(verified_name).name
+    if not safe_name.lower().endswith((".exe", ".msi")):
+        return {"ok": False, "error": "Installer must be a .exe or .msi file."}
 
     update_dir = Path(tempfile.gettempdir()) / "SangeethamUpdate"
     update_dir.mkdir(parents=True, exist_ok=True)
     dest = update_dir / safe_name
 
     req = urllib.request.Request(
-        asset_url,
+        verified_url,
         headers={"User-Agent": f"Sangeetham/{APP_VERSION}"},
     )
 
+    hasher = hashlib.sha256()
+    downloaded = 0
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp, dest.open("wb") as out:
-            while True:
-                chunk = resp.read(262144)
-                if not chunk:
-                    break
-                out.write(chunk)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            cl = resp.headers.get("Content-Length")
+            if cl and cl.isdigit() and int(cl) > MAX_INSTALLER_BYTES:
+                return {"ok": False, "error": "Installer exceeds maximum allowed size."}
+            with dest.open("wb") as out:
+                while True:
+                    chunk = resp.read(262144)
+                    if not chunk:
+                        break
+                    downloaded += len(chunk)
+                    if downloaded > MAX_INSTALLER_BYTES:
+                        raise RuntimeError("Installer exceeded maximum allowed size.")
+                    hasher.update(chunk)
+                    out.write(chunk)
     except Exception as exc:
+        dest.unlink(missing_ok=True)
         return {"ok": False, "error": f"Download failed: {exc}"}
+
+    actual_sha = hasher.hexdigest().lower()
+    if verified_sha and actual_sha != verified_sha:
+        dest.unlink(missing_ok=True)
+        return {
+            "ok": False,
+            "error": "Installer integrity check (SHA-256) failed. Download deleted.",
+        }
 
     try:
         if os.name == "nt":
@@ -161,12 +250,16 @@ def download_and_launch_installer(asset_url: str, asset_name: str) -> dict[str, 
             return {
                 "ok": True,
                 "downloaded_path": str(dest),
+                "sha256": actual_sha,
+                "checksum_verified": bool(verified_sha),
                 "message": f"Downloaded to {dest}. Open it manually to install.",
             }
     except Exception as exc:
         return {
             "ok": True,
             "downloaded_path": str(dest),
+            "sha256": actual_sha,
+            "checksum_verified": bool(verified_sha),
             "message": f"Downloaded to {dest}, but could not auto-launch ({exc}).",
         }
 
@@ -174,5 +267,7 @@ def download_and_launch_installer(asset_url: str, asset_name: str) -> dict[str, 
         "ok": True,
         "downloaded_path": str(dest),
         "launched": True,
+        "sha256": actual_sha,
+        "checksum_verified": bool(verified_sha),
         "message": f"Installer launched ({safe_name}). Follow the prompt to finish updating.",
     }

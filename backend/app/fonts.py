@@ -4,7 +4,9 @@ import struct
 from pathlib import Path
 from typing import Any
 
-FONT_PACK_DIR = Path(__file__).resolve().parents[2] / "Tamil Font pack"
+from .config import USER_ASSETS_DIR
+
+FONT_PACK_DIR = USER_ASSETS_DIR / "Tamil Font pack"
 _FONT_CACHE: list[dict[str, Any]] | None = None
 _FONT_FILES: dict[str, Path] = {}
 

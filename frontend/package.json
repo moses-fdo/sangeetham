@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "echo ERROR: frontend/src is currently a scaffold; running vite build would overwrite the deployed frontend/dist bundle. Use npm run build:scaffold to build the scaffold explicitly. && exit 1",
+    "build:scaffold": "tsc -b && vite build",
     "preview": "vite preview"
   },
   "dependencies": {

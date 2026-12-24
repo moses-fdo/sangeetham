@@ -15,7 +15,7 @@
   <img src="docs/screenshots/sangeetham-demo.gif" alt="Sangeetham preview: onboarding, HDMI display, and mobile remote pairing." width="720">
 </p>
 
-Sangeetham is a local-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**4,019+ unique songs**), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, Tamil font pack management, optimized looping backgrounds, and optional live voice/lyric tracking — all running locally on your machine by default.
+Sangeetham is a local-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**4,114 clean songs** locally), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, Tamil font pack management, optimized looping backgrounds, and optional live voice/lyric tracking — all running locally on your machine by default.
 
 ---
 
@@ -31,9 +31,18 @@ Requirements: **Python 3.11+** (tested on 3.14). Optional: **Node.js 20+** and *
 git clone https://github.com/moses-fdo/sangeetham.git
 cd sangeetham
 
+# Create venv and install Python dependencies
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+
+# Optional: copy .env.example to .env if using Sarvam AI voice tracking
+Copy-Item .env.example .env
+
 # Start the server (serves API + Operator, Display, Remote, and Pairing views)
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000
 ```
+
+*(Note: to seed sample demo songs/verses on an empty database for development, set `SANGEETHAM_SEED_DEMO=1` before starting.)*
 
 Open **`http://127.0.0.1:8000/operator`** in your browser.
 
@@ -84,8 +93,8 @@ flowchart LR
 - **Tamil Font Pack support.** Scans and serves `.ttf`/`.otf` fonts from `Tamil Font pack/` with Tamil Unicode glyph coverage detection (`73+` fonts detected).
 - **Optimized background media.** Serves photos and looping videos from `backgrounds/` (plus custom extra folders) with Pillow resizing, EXIF auto-rotation, on-the-fly WebP conversion (`?max_width=&max_height=&format=webp`), image validation, and `Cache-Control: public, max-age=86400`.
 - **Optional live voice &amp; lyric tracking.**
-  - **Offline-safe:** Local CTC forced alignment (`ctc_aligner.py`) + causal PPG/Chroma Online DTW (`online_dtw.py`).
-  - **Cloud (opt-in):** Sarvam AI REST client (`cloud_asr.py`, `sarvam_audio.py`) for conversational Tamil + Tanglish — completely off unless you configure your own API key.
+  - **Cloud (opt-in):** Sarvam AI REST client (`sarvam_audio.py`) for conversational Tamil + Tanglish — completely off unless you configure your own `SARVAM_API_KEY`.
+  - **Experimental offline modules:** Local CTC forced alignment (`ctc_aligner.py`) and causal PPG/Chroma Online DTW (`online_dtw.py`) are included in `backend/app/` for experimentation, but are not active in the default server runtime.
 - **Frameless desktop window.** Both `backend/desktop_launcher.py` (`frameless=True`) and `src-tauri/tauri.conf.json` (`"decorations": false`) run without a Windows title bar.
 - **Hardened &amp; accessible.** Security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`), Tauri CSP enabled, standardized JSON errors with no raw 500 tracebacks, `:focus-visible` outlines, skip-to-content link, `#live-region` announcements, `44×44px` touch targets on mobile, and manual display text color override with live WCAG contrast ratio calculation.
 - **Data portability &amp; backups.** One-click SQLite backup download, non-sensitive settings/alias export &amp; import, explicit-confirmation wipe, and an offline-only opt-in event log.
@@ -203,13 +212,27 @@ sangeetham/
 
 ---
 
+## Uninstall
+
+### Windows installer (NSIS)
+
+- Open **Settings → Apps → Installed apps → Sangeetham → Uninstall** (or use the in-app **Uninstall** button in the top-right window bar when running the desktop app).
+- The uninstaller stops any running Sangeetham / backend processes first.
+- During uninstall you'll be asked whether you also want to delete your local songs, playlists, and settings (defaults to **No** so upgrades and reinstalls preserve your church library).
+
+### Run from source / portable
+
+Delete the `sangeetham` folder (and optionally `%LOCALAPPDATA%\Sangeetham` / `backend\data\sangeetham.db` if you don't want to keep local data).
+
+---
+
 ## Testing
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
 
-All **24 tests across 12 test files** run offline against isolated temporary databases — your real `sangeetham.db` is never touched.
+Includes unit tests, API contract checks (verifying frontend routes match FastAPI), security guard tests, and isolated temporary databases — your real `sangeetham.db` is never touched.
 
 ---
 

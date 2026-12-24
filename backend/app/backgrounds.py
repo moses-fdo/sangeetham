@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from .config import PROJECT_ROOT
+from .config import USER_ASSETS_DIR
 
-BACKGROUNDS_DIR = PROJECT_ROOT / "backgrounds"
+BACKGROUNDS_DIR = USER_ASSETS_DIR / "backgrounds"
 VIDEOS_DIR = BACKGROUNDS_DIR / "videos"
 PHOTOS_DIR = BACKGROUNDS_DIR / "photos"
 

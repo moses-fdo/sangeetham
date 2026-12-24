@@ -19,7 +19,7 @@
         "minHeight": 620,
         "decorations": false,
         "resizable": true,
-        "backgroundColor": "#121212"
+        "backgroundColor": "#1b1d22"
       }
     ],
     "security": {
@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -36,7 +36,13 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/ncc-backend"
-    ]
+      "binaries/sangeetham-backend"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "nsis/hooks.nsh"
+      }
+    }
   }
 }

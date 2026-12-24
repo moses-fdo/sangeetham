@@ -1,30 +1,74 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::net::TcpStream;
+use std::process::Command;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::Manager;
+use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri_plugin_shell::process::CommandChild;
 use tauri_plugin_shell::ShellExt;
 
-fn wait_for_backend(addr: &str, timeout: Duration) {
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if TcpStream::connect(addr).is_ok() {
-            return;
+struct SidecarState(Mutex<Option<CommandChild>>);
+
+fn kill_sidecar(state: &SidecarState) {
+    if let Ok(mut guard) = state.0.lock() {
+        if let Some(child) = guard.take() {
+            let _ = child.kill();
         }
-        std::thread::sleep(Duration::from_millis(150));
     }
 }
 
+fn wait_for_backend(addr: &str, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if TcpStream::connect(addr).is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    false
+}
+
+#[tauri::command]
+fn launch_uninstaller(app: AppHandle, sidecar: State<'_, SidecarState>) -> Result<(), String> {
+    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+    let install_dir = exe_path
+        .parent()
+        .ok_or_else(|| "Could not determine install directory.".to_string())?;
+    let uninstaller = install_dir.join("uninstall.exe");
+    if !uninstaller.exists() {
+        return Err(
+            "uninstall.exe not found in the install folder. Use Windows Settings -> Apps -> Installed apps -> Sangeetham -> Uninstall."
+                .to_string(),
+        );
+    }
+
+    kill_sidecar(&sidecar);
+    Command::new(&uninstaller)
+        .spawn()
+        .map_err(|e| format!("Failed to launch uninstaller: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
+
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .manage(SidecarState(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![launch_uninstaller])
         .setup(|app| {
             // Spawn bundled backend sidecar if not already running
             if TcpStream::connect("127.0.0.1:8000").is_err() {
-                if let Ok(cmd) = app.shell().sidecar("ncc-backend") {
-                    let _ = cmd.spawn();
+                if let Ok(cmd) = app.shell().sidecar("sangeetham-backend") {
+                    if let Ok((_rx, child)) = cmd.spawn() {
+                        if let Some(state) = app.try_state::<SidecarState>() {
+                            if let Ok(mut guard) = state.0.lock() {
+                                *guard = Some(child);
+                            }
+                        }
+                    }
                 }
-                wait_for_backend("127.0.0.1:8000", Duration::from_secs(12));
+                let _ = wait_for_backend("127.0.0.1:8000", Duration::from_secs(15));
             }
 
             // Navigate main window to live local server so /api/v1 and /ws connect directly
@@ -57,6 +101,14 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Sangeetham");
+        .build(tauri::generate_context!())
+        .expect("error while building Sangeetham");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
+            if let Some(state) = app_handle.try_state::<SidecarState>() {
+                kill_sidecar(&state);
+            }
+        }
+    });
 }

@@ -11,9 +11,11 @@ PROJECT_ROOT = BASE_DIR.parent
 if getattr(sys, "frozen", False):
     _BUNDLE_ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
     _EXE_DIR = Path(sys.executable).resolve().parent
+    USER_ASSETS_DIR = _EXE_DIR
     DATA_DIR = Path(os.environ.get("SANGEETHAM_DATA_DIR", str(_EXE_DIR / "data")))
     FRONTEND_DIST = _BUNDLE_ROOT / "frontend" / "dist"
 else:
+    USER_ASSETS_DIR = PROJECT_ROOT
     DATA_DIR = Path(os.environ.get("SANGEETHAM_DATA_DIR", str(BASE_DIR / "data")))
     FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 DB_PATH = Path(os.environ.get("SANGEETHAM_DB_PATH", str(DATA_DIR / "sangeetham.db")))

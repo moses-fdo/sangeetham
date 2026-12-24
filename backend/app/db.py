@@ -160,6 +160,7 @@ def init_db(conn: sqlite3.Connection) -> None:
         ("tempo_bpm", "ALTER TABLE songs ADD COLUMN tempo_bpm INTEGER"),
         ("time_signature", "ALTER TABLE songs ADD COLUMN time_signature TEXT"),
         ("musical_key", "ALTER TABLE songs ADD COLUMN musical_key TEXT"),
+        ("notes", "ALTER TABLE songs ADD COLUMN notes TEXT NOT NULL DEFAULT ''"),
     ]
     for col_name, ddl in migrations:
         if col_name not in existing_cols:

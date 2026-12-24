@@ -25,6 +25,7 @@ frontend/dist/
 # Rust / Tauri build artifacts & binaries
 src-tauri/target/
 src-tauri/binaries/
+src-tauri/gen/
 *.exe
 *.msi
 *.dll
