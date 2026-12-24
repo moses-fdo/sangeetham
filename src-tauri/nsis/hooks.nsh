@@ -18,6 +18,12 @@
   nsExec::ExecToStack 'taskkill /IM "Sangeetham.exe" /F /T'
   Pop $0
   Pop $1
+  nsExec::ExecToStack 'taskkill /IM "ncc-backend.exe" /F /T'
+  Pop $0
+  Pop $1
+  nsExec::ExecToStack 'taskkill /IM "ncc-backend-x86_64-pc-windows-msvc.exe" /F /T'
+  Pop $0
+  Pop $1
   nsExec::ExecToStack 'taskkill /IM "sangeetham-backend-x86_64-pc-windows-msvc.exe" /F /T'
   Pop $0
   Pop $1
