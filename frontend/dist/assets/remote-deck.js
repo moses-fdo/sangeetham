@@ -319,7 +319,7 @@
           .join("\n");
         card.appendChild(makeEl("div", "sgr-card-lines", lines));
         card.addEventListener("click", () => {
-          sendCmd("jump_to_section", { section_id: sec.id, line_index: 0 });
+          sendCmd("jump_to_line", { section_id: sec.id, line_index: 0 });
         });
         container.appendChild(card);
       });
@@ -351,7 +351,7 @@
         top.appendChild(right);
         card.appendChild(top);
         card.addEventListener("click", () => {
-          sendCmd("select_song", { song_id: s.id });
+          sendCmd("jump_to_song", { song_id: s.id });
           activeTab = "slides";
           render();
         });
@@ -768,7 +768,7 @@
         top.appendChild(right);
         card.appendChild(top);
         card.addEventListener("click", () => {
-          sendCmd("select_song", { song_id: s.id });
+          sendCmd("jump_to_song", { song_id: s.id });
           closeUniversalSearch();
           activeTab = "slides";
           render();

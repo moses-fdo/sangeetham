@@ -54,7 +54,7 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
 DEFAULT_CATALOG_URL = (
-    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.1/songs_catalog.json"
+    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.2/songs_catalog.json"
 )
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
@@ -119,6 +119,53 @@ def _require_loopback(request: Request) -> None:
         raise HTTPException(
             status_code=403,
             detail="operator_local_only: this action is only allowed from the operator machine.",
+        )
+
+
+_PAIRING_FAILURES: dict[str, list[float]] = {}
+_PAIRING_MAX_FAILS = 10
+_PAIRING_WINDOW_SEC = 60.0
+
+
+def _verify_pairing_code(client_ip: str, supplied_code: str) -> tuple[bool, int]:
+    """Validate pairing code with simple per-IP failed-attempt rate limiting.
+    Returns (ok, error_status) where error_status is 403 or 429 when not ok.
+    """
+    import time
+
+    now = time.monotonic()
+    recent = [t for t in _PAIRING_FAILURES.get(client_ip, ()) if now - t < _PAIRING_WINDOW_SEC]
+    if len(recent) >= _PAIRING_MAX_FAILS:
+        _PAIRING_FAILURES[client_ip] = recent
+        return (False, 429)
+    code = supplied_code.strip().upper()
+    if code and code == _get_session().session_code:
+        _PAIRING_FAILURES.pop(client_ip, None)
+        return (True, 200)
+    recent.append(now)
+    _PAIRING_FAILURES[client_ip] = recent
+    return (False, 403)
+
+
+def _require_loopback_or_pairing_code(request: Request) -> None:
+    if _is_loopback(request):
+        return
+    client_ip = (request.client.host if request.client else "") or "unknown"
+    supplied_code = str(
+        request.headers.get("X-Session-Code")
+        or request.query_params.get("code")
+        or ""
+    )
+    ok, status = _verify_pairing_code(client_ip, supplied_code)
+    if not ok:
+        if status == 429:
+            raise HTTPException(
+                status_code=429,
+                detail="too_many_attempts: wait a minute before trying another pairing code.",
+            )
+        raise HTTPException(
+            status_code=403,
+            detail="invalid_pairing_code: pair this device to control live listening.",
         )
 
 
@@ -214,6 +261,15 @@ def _get_session() -> SessionManager:
             "last_latency_ms": 0,
             "last_error": None,
         }
+
+        def _toggle_listening(enable: bool) -> tuple[bool, str | None]:
+            engine = _get_audio_engine()
+            if enable:
+                return engine.start()
+            engine.stop()
+            return (True, None)
+
+        _session.listening_toggle_provider = _toggle_listening
         # Restore saved extra background folders from SQLite
         from .db import get_setting
         raw_folders = get_setting(conn, "bg_extra_folders")
@@ -324,9 +380,11 @@ async def websocket_endpoint(websocket: WebSocket, role: str = Query("operator")
 
     session = _get_session()
     if role == "remote":
-        code = websocket.query_params.get("code", "").strip().upper()
-        if code != session.session_code:
-            await websocket.close(code=4001)
+        client_ip = (websocket.client.host if websocket.client else "") or "unknown"
+        code = websocket.query_params.get("code", "")
+        ok, status = _verify_pairing_code(client_ip, code)
+        if not ok:
+            await websocket.close(code=4008 if status == 429 else 4001)
             return
 
     await websocket.accept()
@@ -376,8 +434,11 @@ async def health() -> JSONResponse:
 
 
 @app.get("/api/v1/state")
-async def get_state() -> JSONResponse:
-    return JSONResponse(_get_session().build_snapshot())
+async def get_state(request: Request) -> JSONResponse:
+    snap = _get_session().build_snapshot()
+    if not _is_loopback(request):
+        snap.pop("pairing", None)
+    return JSONResponse(snap)
 
 
 @app.post("/api/v1/command")
@@ -390,12 +451,16 @@ async def post_command(request: Request) -> JSONResponse:
         if role not in ("operator", "remote", "display"):
             raise HTTPException(status_code=400, detail="invalid_role")
     else:
+        client_ip = (request.client.host if request.client else "") or "unknown"
         supplied_code = str(
             body.get("code")
             or request.headers.get("X-Session-Code")
             or ""
-        ).strip().upper()
-        if not supplied_code or supplied_code != session.session_code:
+        )
+        ok_code, status = _verify_pairing_code(client_ip, supplied_code)
+        if not ok_code:
+            if status == 429:
+                raise HTTPException(status_code=429, detail="too_many_attempts")
             raise HTTPException(status_code=403, detail="invalid_pairing_code")
         role = "remote"
     name = str(body.get("command") or body.get("name") or "")
@@ -1632,7 +1697,7 @@ async def get_audio_status() -> JSONResponse:
 
 @app.post("/api/v1/audio/start")
 async def start_audio(request: Request) -> JSONResponse:
-    _require_loopback(request)
+    _require_loopback_or_pairing_code(request)
     ok, err = _get_audio_engine().start()
     if not ok:
         raise HTTPException(status_code=503, detail=err or "audio_start_failed")
@@ -1641,7 +1706,7 @@ async def start_audio(request: Request) -> JSONResponse:
 
 @app.post("/api/v1/audio/stop")
 async def stop_audio(request: Request) -> JSONResponse:
-    _require_loopback(request)
+    _require_loopback_or_pairing_code(request)
     _get_audio_engine().stop()
     return JSONResponse({"ok": True})
 
@@ -1679,7 +1744,7 @@ async def mic_check(request: Request) -> JSONResponse:
 
 
 @app.get("/api/v1/settings")
-async def get_settings() -> JSONResponse:
+async def get_settings(request: Request) -> JSONResponse:
     from .db import get_setting
     conn = _get_conn()
     keys = [
@@ -1694,6 +1759,8 @@ async def get_settings() -> JSONResponse:
     for k in keys:
         result[k] = get_setting(conn, k)
     result.pop("sarvam_api_key", None)  # never expose key on GET
+    if not _is_loopback(request):
+        result.pop("session_code", None)
     return JSONResponse(result)
 
 
@@ -1746,14 +1813,14 @@ async def save_settings(request: Request) -> JSONResponse:
         try:
             folders = json.loads(str(body["bg_extra_folders"]))
             set_extra_bg_folders(folders)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to parse bg_extra_folders: %s", exc)
 
     if "sarvam_budget_inr" in body:
         try:
             _get_audio_engine().configure(budget_inr=float(body["sarvam_budget_inr"]))
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.warning("Invalid sarvam_budget_inr: %s", exc)
 
     # Reflect display settings live on the active session & connected displays
     display_changed = False
@@ -1767,8 +1834,8 @@ async def save_settings(request: Request) -> JSONResponse:
         try:
             session.display_font_scale = max(0.65, min(1.5, float(body["display_font_scale"])))
             display_changed = True
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.warning("Invalid display_font_scale: %s", exc)
     if "display_bg" in body:
         session.display_bg = str(body["display_bg"])
         display_changed = True
@@ -1795,14 +1862,14 @@ async def save_settings(request: Request) -> JSONResponse:
         try:
             session.display_dimmer = max(0, min(80, int(body["display_dimmer"])))
             display_changed = True
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.warning("Invalid display_dimmer: %s", exc)
     if "display_safe_margin" in body:
         try:
             session.display_safe_margin = max(0, min(12, int(body["display_safe_margin"])))
             display_changed = True
-        except (ValueError, TypeError):
-            pass
+        except (ValueError, TypeError) as exc:
+            logger.warning("Invalid display_safe_margin: %s", exc)
     if display_changed:
         session._bump()
         await session.broadcast_snapshot()

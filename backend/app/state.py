@@ -96,6 +96,7 @@ class SessionManager:
         self.probable_songs: list[dict[str, Any]] = []
         self.clients: dict[WebSocket, str] = {}
         self.engine_status_provider: Any = None
+        self.listening_toggle_provider: Any = None
 
         self._load_initial_song()
 
@@ -740,7 +741,12 @@ class SessionManager:
             return (True, None)
 
         if name == "set_listening":
-            self.listening = bool(payload.get("listening"))
+            target = bool(payload.get("listening"))
+            if callable(self.listening_toggle_provider):
+                ok, err = self.listening_toggle_provider(target)
+                if not ok:
+                    return (False, err or ("audio_start_failed" if target else "audio_stop_failed"))
+            self.listening = target
             self._bump()
             return (True, None)
 
@@ -940,10 +946,11 @@ class SessionManager:
 
     async def broadcast_snapshot(self) -> None:
         snapshot = self.build_snapshot()
+        public_snapshot = {k: v for k, v in snapshot.items() if k != "pairing"}
         dead: list[WebSocket] = []
-        for ws in list(self.clients.keys()):
+        for ws, role in list(self.clients.items()):
             try:
-                await ws.send_json(snapshot)
+                await ws.send_json(snapshot if role == "operator" else public_snapshot)
             except Exception:
                 dead.append(ws)
         for ws in dead:

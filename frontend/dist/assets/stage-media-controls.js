@@ -1283,9 +1283,9 @@
         const out = await res.json().catch(() => ({}));
         if (!res.ok || !out.ok) throw new Error(out.detail || "Save failed.");
         // Re-select song to push fresh sections & lyrics to Operator + HDMI Display
-        await sendCmd("select_song", { song_id: songId });
+        await sendCmd("jump_to_song", { song_id: songId });
         if (prevSec) {
-          sendCmd("jump_to_section", { section_id: prevSec, line_index: prevLine }).catch(() => {});
+          sendCmd("jump_to_line", { section_id: prevSec, line_index: prevLine }).catch(() => {});
         }
         await refreshStateAndBgs();
         closeEditLyricsModal();

@@ -30,7 +30,7 @@ ALLOWED_AUDIO_SOURCES = ("lead", "backup", "pastor")
 ALLOWED_DISPLAY_LANG_MODES = ("ta", "tanglish", "bilingual")
 
 
-def generate_session_code(length: int = 4) -> str:
+def generate_session_code(length: int = 6) -> str:
     alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
     return "".join(secrets.choice(alphabet) for _ in range(length))
 

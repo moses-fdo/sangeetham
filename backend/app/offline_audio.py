@@ -10,6 +10,7 @@ Level 3 Offline Local Audio Capture, VAD Gating, and Whisper int8 Pipeline.
 
 from __future__ import annotations
 
+import logging
 import os
 import queue
 import sys
@@ -17,6 +18,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
+
+logger = logging.getLogger("sangeetham.offline_audio")
 
 SAMPLE_RATE = 16000
 BLOCK_SECONDS = 0.1
@@ -410,11 +413,11 @@ class OfflineAudioEngine:
                                 vad_filter=False,
                             )[0]
                         )
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("CUDA warmup failed (%s): %s", ctype, exc)
                     return self._model
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.debug("CUDA Whisper init failed (%s), falling back to CPU: %s", ctype, exc)
 
             self._model = WhisperModel(
                 self.model_size,
