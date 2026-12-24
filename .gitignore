@@ -19,16 +19,18 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Node & build output
+# Node & release build output
 node_modules/
 /dist/
+/releases/
+/V[0-9]*/
 .vite/
 *.local
 *.tsbuildinfo
 
-# NOTE: frontend/dist/ is intentionally tracked because it currently holds
-# the shipping Sangeetham web app assets, brand icons, Setup Wizard,
-# theme/a11y stylesheets, and Broadcast Control Deck.
+# NOTE: frontend/dist/ is intentionally tracked because it holds the shipping
+# Sangeetham web app assets, brand icons, Setup Wizard, theme stylesheets,
+# Broadcast Control Deck, and mobile /remote deck.
 
 # Rust / Tauri / PyInstaller build artifacts & binaries
 src-tauri/target/
