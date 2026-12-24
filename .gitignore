@@ -21,6 +21,7 @@ htmlcov/
 
 # Node & release build output
 node_modules/
+/build/
 /dist/
 /releases/
 /V[0-9]*/
@@ -60,6 +61,10 @@ backgrounds/*
 exports/
 Tamil Font pack/
 docs/*.pdf
+resources/backgrounds/videos/
+resources/exports/
+resources/tamil-font-pack/
+resources/docs/*.pdf
 
 # Logs & temporary files
 *.log

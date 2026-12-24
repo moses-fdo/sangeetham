@@ -19,6 +19,12 @@ _LOANWORD_ALIASES = {
     "jesus": "yesu",
     "yeshu": "yesu",
     "yesuve": "yesuve",
+    "yesuvae": "yesuve",
+    "christ": "kiristu",
+    "christhu": "kiristu",
+    "kristhu": "kiristu",
+    "kristu": "kiristu",
+    "kiristu": "kiristu",
     "amen": "amen",
     "aamen": "amen",
     "aameen": "amen",
@@ -34,6 +40,38 @@ _LOANWORD_ALIASES = {
     "stotram": "stotiram",
     "sthothiram": "stotiram",
     "stothiram": "stotiram",
+    "sthothram": "stotiram",
+    "nandri": "nanri",
+    "nanri": "nanri",
+    "nandriyal": "nanriyal",
+    "aradhana": "aratanai",
+    "arathanai": "aratanai",
+    "aradhanai": "aratanai",
+    "aaradhana": "aratanai",
+    "aarathanai": "aratanai",
+    "aaradhanai": "aratanai",
+    "parisutha": "parishuta",
+    "parishutha": "parishuta",
+    "parisuththa": "parishuta",
+    "jeevan": "sivan",
+    "jivan": "sivan",
+    "raththam": "ratam",
+    "ratham": "ratam",
+    "raththaththaal": "ratatal",
+    "siluvai": "siluve",
+    "siluva": "siluve",
+    "deva": "teva",
+    "daeva": "teva",
+    "devane": "tevane",
+    "daevane": "tevane",
+    "karthar": "kartar",
+    "karththar": "kartar",
+    "kartharae": "kartare",
+    "karthare": "kartare",
+    "ummai": "ume",
+    "umai": "ume",
+    "ummaye": "umeye",
+    "ummaiyae": "umeye",
 }
 
 _TAMIL_VOWELS = {
@@ -156,12 +194,16 @@ def _fold_phonetic_token(token: str) -> str:
     token = token.replace("w", "v")
     token = token.replace("f", "p")
     token = token.replace("z", "l")
+    token = token.replace("c", "k")
+    token = token.replace("nr", "n")
+    token = token.replace("nd", "n")
+    token = token.replace("nt", "n")
 
     token = token.replace("aa", "a")
-    token = token.replace("ee", "i").replace("ii", "i")
+    token = token.replace("ee", "i").replace("ii", "i").replace("ie", "i")
     token = token.replace("oo", "u").replace("uu", "u")
-    token = token.replace("ae", "e").replace("ai", "e").replace("ei", "e").replace("ey", "e")
-    token = token.replace("au", "o")
+    token = token.replace("ae", "e").replace("ea", "e").replace("ai", "e").replace("ei", "e").replace("ey", "e").replace("ay", "e")
+    token = token.replace("au", "o").replace("ou", "o")
 
     token = re.sub(r"([bcdfghjklmnpqrstvwxyz])h", r"\1", token)
     token = _DOUBLED_CHAR_RE.sub(r"\1", token)

@@ -162,10 +162,17 @@ def transcribe_with_sarvam(
         fields["mode"] = "transcribe"
     if keyterms and model == "saaras:v4":
         cleaned: list[str] = []
+        seen_kt: set[str] = set()
         for term in keyterms:
-            t = str(term).strip()[:64]
-            if t and t not in cleaned:
-                cleaned.append(t)
+            # Sarvam rejects comma- or semicolon-separated values inside a keyterm (HTTP 400)
+            raw_term = str(term).replace(";", ",").strip()
+            for part in raw_term.split(","):
+                t = part.strip(" .,;:!?\"'()[]{}")[:64]
+                if t and t not in seen_kt:
+                    cleaned.append(t)
+                    seen_kt.add(t)
+                if len(cleaned) >= 50:
+                    break
             if len(cleaned) >= 50:
                 break
         if cleaned:

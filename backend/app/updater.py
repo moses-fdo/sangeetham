@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.0.0-beta.2"
+APP_VERSION = "1.0.0-beta.6"
 DEFAULT_GITHUB_REPO = "moses-fdo/sangeetham"
 MAX_INSTALLER_BYTES = 250 * 1024 * 1024  # 250 MB safety cap
 
@@ -181,6 +181,7 @@ def download_and_launch_installer(
     asset_name: str | None = None,
     repo: str | None = None,
     expected_sha256: str | None = None,
+    auto_launch: bool = True,
 ) -> dict[str, Any]:
     target_repo = _normalize_repo(repo or DEFAULT_GITHUB_REPO)
     if not is_valid_repo(target_repo):
@@ -253,6 +254,17 @@ def download_and_launch_installer(
             "error": "Installer integrity check (SHA-256) failed. Download deleted.",
         }
 
+    if not auto_launch:
+        return {
+            "ok": True,
+            "staged": True,
+            "downloaded_path": str(dest),
+            "launched": False,
+            "sha256": actual_sha,
+            "checksum_verified": bool(verified_sha),
+            "message": f"Update downloaded and verified ({safe_name}). Restart Sangeetham to apply it.",
+        }
+
     try:
         if os.name == "nt":
             os.startfile(str(dest))
@@ -281,3 +293,51 @@ def download_and_launch_installer(
         "checksum_verified": bool(verified_sha),
         "message": f"Installer launched ({safe_name}). Follow the prompt to finish updating.",
     }
+
+
+def launch_silent_update_and_restart(installer_path: str) -> dict[str, Any]:
+    """Launch a staged NSIS installer silently (/S) and relaunch Sangeetham afterward."""
+    import subprocess
+
+    update_dir = (Path(tempfile.gettempdir()) / "SangeethamUpdate").resolve()
+    dest = Path(installer_path).resolve()
+    try:
+        dest.relative_to(update_dir)
+    except ValueError:
+        return {"ok": False, "error": "Invalid staged installer path."}
+    if not dest.exists() or dest.suffix.lower() != ".exe":
+        return {"ok": False, "error": "Staged installer not found."}
+
+    if os.name != "nt":
+        return {"ok": False, "error": "Silent auto-update restart is supported on Windows only."}
+
+    local_app = Path(os.environ.get("LOCALAPPDATA") or "")
+    install_dir = local_app / "Sangeetham"
+    relaunch_candidates = [
+        install_dir / "sangeetham-desktop.exe",
+        install_dir / "Sangeetham.exe",
+    ]
+    relaunch_exe = next((p for p in relaunch_candidates if p.exists()), install_dir / "sangeetham-desktop.exe")
+
+    ps_inst = str(dest).replace("'", "''")
+    ps_app = str(relaunch_exe).replace("'", "''")
+    ps_script = (
+        "Start-Sleep -Milliseconds 1200; "
+        "Get-Process -Name 'sangeetham-desktop','sangeetham-backend','Sangeetham' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "
+        "Start-Sleep -Milliseconds 500; "
+        f"$p = Start-Process -FilePath '{ps_inst}' -ArgumentList '/S' -Wait -PassThru; "
+        f"if (Test-Path '{ps_app}') {{ Start-Process -FilePath '{ps_app}' }}"
+    )
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(
+        subprocess, "DETACHED_PROCESS", 0x00000008
+    )
+    try:
+        subprocess.Popen(
+            ["powershell.exe", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+            creationflags=creationflags,
+            close_fds=True,
+        )
+    except Exception as exc:
+        return {"ok": False, "error": f"Failed to start silent updater: {exc}"}
+
+    return {"ok": True, "restarting": True, "installer": str(dest)}

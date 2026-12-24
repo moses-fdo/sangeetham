@@ -1,0 +1,84 @@
+name: Sangeetham CI & Cross-Platform Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt pytest
+      - name: Run backend tests
+        run: pytest backend/tests -q
+      - name: Validate song catalog (if present)
+        run: |
+          if [ -f "resources/exports/songs_catalog.json" ]; then
+            python backend/scripts/validate_catalog.py resources/exports/songs_catalog.json
+          fi
+
+  build-desktop:
+    needs: test-backend
+    if: startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            sidecar_name: sangeetham-backend-x86_64-pc-windows-msvc.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            sidecar_name: sangeetham-backend-aarch64-apple-darwin
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            sidecar_name: sangeetham-backend-x86_64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Linux system deps
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - name: Build Python sidecar (PyInstaller)
+        run: |
+          pip install -r backend/requirements.txt pyinstaller
+          python -m PyInstaller --onefile --name sangeetham-backend --add-data "frontend/dist:frontend/dist" backend/app/main.py
+          mkdir -p src-tauri/binaries
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp dist/sangeetham-backend.exe "src-tauri/binaries/${{ matrix.sidecar_name }}"
+          else
+            cp dist/sangeetham-backend "src-tauri/binaries/${{ matrix.sidecar_name }}"
+            chmod +x "src-tauri/binaries/${{ matrix.sidecar_name }}"
+          fi
+      - name: Build Tauri bundle
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: "Sangeetham ${{ github.ref_name }}"
+          releaseDraft: true
+          prerelease: true

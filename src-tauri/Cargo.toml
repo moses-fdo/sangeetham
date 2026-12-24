@@ -1,6 +1,6 @@
 [package]
 name = "sangeetham-desktop"
-version = "1.0.0-beta.2"
+version = "1.0.0-beta.6"
 description = "Sangeetham — Tamil Lyrics & Scripture Sync"
 authors = ["Moses Fernando"]
 edition = "2021"

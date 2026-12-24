@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import random
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,11 @@ from urllib.parse import quote
 
 from .config import USER_ASSETS_DIR
 
-BACKGROUNDS_DIR = USER_ASSETS_DIR / "backgrounds"
+BACKGROUNDS_DIR = (
+    USER_ASSETS_DIR / "resources" / "backgrounds"
+    if (USER_ASSETS_DIR / "resources" / "backgrounds").exists()
+    else USER_ASSETS_DIR / "backgrounds"
+)
 VIDEOS_DIR = BACKGROUNDS_DIR / "videos"
 PHOTOS_DIR = BACKGROUNDS_DIR / "photos"
 
@@ -152,6 +157,7 @@ def optimize_background_image(
 
 def list_backgrounds() -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
 
     for kind, folder, exts in (
         ("videos", VIDEOS_DIR, VIDEO_EXTS),
@@ -162,6 +168,10 @@ def list_backgrounds() -> list[dict[str, Any]]:
         for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
             if not path.is_file() or path.suffix.lower() not in exts:
                 continue
+            rkey = os.path.normcase(str(path.resolve()))
+            if rkey in seen_paths:
+                continue
+            seen_paths.add(rkey)
             safe_name = quote(path.name)
             item_kind = "video" if kind == "videos" else "photo"
             entry_item: dict[str, Any] = {
@@ -193,6 +203,10 @@ def list_backgrounds() -> list[dict[str, Any]]:
         for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
             if not path.is_file() or path.suffix.lower() not in exts:
                 continue
+            rkey = os.path.normcase(str(path.resolve()))
+            if rkey in seen_paths:
+                continue
+            seen_paths.add(rkey)
             ext = path.suffix.lower()
             item_kind = "video" if ext in VIDEO_EXTS else "photo"
             safe_name = quote(path.name)

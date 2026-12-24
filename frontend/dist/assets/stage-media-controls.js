@@ -1330,11 +1330,10 @@
       openEditLyricsModal();
     });
     const lastChild = head.lastElementChild;
+    // Never reparent React's own child (e.g. SPAN.tabular) — doing so crashes
+    // ReactDOM removeChild when switching to the Bible tab.
     if (lastChild && !lastChild.classList.contains("dw-panel-head-left")) {
-      const wrap = makeEl("span", "sg-slides-head-right");
-      head.insertBefore(wrap, lastChild);
-      wrap.appendChild(btn);
-      wrap.appendChild(lastChild);
+      head.insertBefore(btn, lastChild);
     } else {
       head.appendChild(btn);
     }

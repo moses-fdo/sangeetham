@@ -81,6 +81,7 @@ class SessionManager:
         self.repeat_line_only = False
         self.audio_source = "lead"
         self.listening = False
+        self.auto_switch_locked = False
         saved_code = (get_setting(conn, "session_code", "") or "").strip().upper()
         if not saved_code or len(saved_code) < 4:
             saved_code = generate_session_code(4)
@@ -97,6 +98,10 @@ class SessionManager:
         self.clients: dict[WebSocket, str] = {}
         self.engine_status_provider: Any = None
         self.listening_toggle_provider: Any = None
+        self._cached_song_id: str | None = None
+        self._cached_song_row: dict[str, Any] | None = None
+        self._cached_song_sections: list[dict[str, Any]] | None = None
+        self._recent_song_ids: list[str] = []
 
         self._load_initial_song()
 
@@ -166,6 +171,55 @@ class SessionManager:
             )
         return sections
 
+    def invalidate_song_cache(self, song_id: str | None = None) -> None:
+        if song_id is None or song_id == self._cached_song_id:
+            self._cached_song_id = None
+            self._cached_song_row = None
+            self._cached_song_sections = None
+
+    def _record_recent_song(self, song_id: str) -> None:
+        if not song_id:
+            return
+        if song_id in self._recent_song_ids:
+            self._recent_song_ids.remove(song_id)
+        self._recent_song_ids.insert(0, song_id)
+        if len(self._recent_song_ids) > 30:
+            self._recent_song_ids = self._recent_song_ids[:30]
+
+    def _get_song_row_cached(self, song_id: str) -> dict[str, Any] | None:
+        if self._cached_song_id == song_id and self._cached_song_row is not None:
+            return self._cached_song_row
+        row = self.conn.execute(
+            """
+            SELECT id, title, default_arrangement, tempo_bpm, time_signature, musical_key
+            FROM songs WHERE id = ?
+            """,
+            (song_id,),
+        ).fetchone()
+        if not row:
+            return None
+        song_dict = {
+            "id": row["id"],
+            "title": row["title"],
+            "default_arrangement": parse_json_list(row["default_arrangement"]),
+            "tempo_bpm": row["tempo_bpm"],
+            "time_signature": row["time_signature"],
+            "musical_key": row["musical_key"],
+        }
+        sections = self._get_song_sections(song_id)
+        self._cached_song_id = song_id
+        self._cached_song_row = song_dict
+        self._cached_song_sections = sections
+        return song_dict
+
+    def _get_song_sections_cached(self, song_id: str) -> list[dict[str, Any]]:
+        if self._cached_song_id == song_id and self._cached_song_sections is not None:
+            return self._cached_song_sections
+        self._get_song_row_cached(song_id)
+        if self._cached_song_id == song_id and self._cached_song_sections is not None:
+            return self._cached_song_sections
+        return self._get_song_sections(song_id)
+
     def _set_song_position(
         self,
         song_id: str,
@@ -173,12 +227,10 @@ class SessionManager:
         section_id: str | None = None,
         line_index: int = 0,
     ) -> bool:
-        song_row = self.conn.execute(
-            "SELECT id FROM songs WHERE id = ?", (song_id,)
-        ).fetchone()
-        if not song_row:
+        song_dict = self._get_song_row_cached(song_id)
+        if not song_dict:
             return False
-        sections = self._get_song_sections(song_id)
+        sections = self._get_song_sections_cached(song_id)
         if not sections:
             return False
         target = sections[0]
@@ -199,21 +251,16 @@ class SessionManager:
         self.active_line_index = max(0, min(line_index, max_idx))
         self.repeat_line_only = False
         self.proposal = None
+        self._record_recent_song(song_id)
         return True
 
     def get_active_song_snapshot(self) -> dict[str, Any] | None:
         if not self.active_song_id:
             return None
-        song_row = self.conn.execute(
-            """
-            SELECT id, title, default_arrangement, tempo_bpm, time_signature, musical_key
-            FROM songs WHERE id = ?
-            """,
-            (self.active_song_id,),
-        ).fetchone()
-        if not song_row:
+        song_dict = self._get_song_row_cached(self.active_song_id)
+        if not song_dict:
             return None
-        sections = self._get_song_sections(self.active_song_id)
+        sections = self._get_song_sections_cached(self.active_song_id)
         if not sections:
             return None
         active_sec = next(
@@ -221,12 +268,7 @@ class SessionManager:
             sections[0],
         )
         return {
-            "id": song_row["id"],
-            "title": song_row["title"],
-            "default_arrangement": parse_json_list(song_row["default_arrangement"]),
-            "tempo_bpm": song_row["tempo_bpm"],
-            "time_signature": song_row["time_signature"],
-            "musical_key": song_row["musical_key"],
+            **song_dict,
             "section_id": active_sec["id"],
             "section_label": active_sec["label"],
             "section_type": active_sec["section_type"],
@@ -323,6 +365,7 @@ class SessionManager:
             "repeat_line_only": self.repeat_line_only,
             "audio_source": self.audio_source,
             "listening": self.listening,
+            "auto_switch_locked": self.auto_switch_locked,
             "pairing": self.get_pairing_info(),
             "engine_status": engine_status,
             "active_song": self.get_active_song_snapshot(),
@@ -338,7 +381,7 @@ class SessionManager:
 
     def _step_line(self, delta: int) -> bool:
         if self.mode == "song" and self.active_song_id:
-            sections = self._get_song_sections(self.active_song_id)
+            sections = self._get_song_sections_cached(self.active_song_id)
             if not sections:
                 return False
             sec_idx = next(
@@ -593,6 +636,11 @@ class SessionManager:
 
         if name == "set_repeat_line_only":
             self.repeat_line_only = bool(payload.get("repeat_line_only"))
+            self._bump()
+            return (True, None)
+
+        if name == "set_auto_switch_lock":
+            self.auto_switch_locked = bool(payload.get("locked"))
             self._bump()
             return (True, None)
 

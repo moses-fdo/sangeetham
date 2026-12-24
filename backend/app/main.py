@@ -54,7 +54,7 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
 DEFAULT_CATALOG_URL = (
-    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.2/songs_catalog.json"
+    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.6/songs_catalog.json"
 )
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
@@ -95,6 +95,7 @@ from .updater import (
     check_github_update,
     download_and_launch_installer,
     is_valid_repo,
+    launch_silent_update_and_restart,
 )
 
 # ---------------------------------------------------------------------------
@@ -175,6 +176,11 @@ async def _lifespan(app: FastAPI):
     _main_loop = asyncio.get_running_loop()
     _get_session()
     _get_aligner()
+    # Keep SQLite WAL lean on startup
+    try:
+        _get_conn().execute("PRAGMA wal_checkpoint(PASSIVE)")
+    except Exception as exc:
+        logger.debug("Startup WAL checkpoint skipped: %s", exc)
     try:
         yield
     finally:
@@ -323,15 +329,61 @@ def _get_audio_engine() -> SarvamAudioEngine:
 def _build_keyterms() -> list[str]:
     session = _get_session()
     aligner = _get_aligner()
-    candidates = aligner.build_candidates(session)
     terms: list[str] = []
     seen: set[str] = set()
-    for c in candidates:
-        if c.text and c.text not in seen:
-            terms.append(c.text)
-            seen.add(c.text)
-            if len(terms) >= 50:
-                break
+
+    def _push_text(raw: str) -> bool:
+        for piece in re.split(r"[,;:\n\r\t]+", raw):
+            for word in piece.split():
+                clean = word.strip(" .,;:!?\"'()[]{}-–—/\\|")
+                if len(clean) < 2 or clean in seen:
+                    continue
+                terms.append(clean[:64])
+                seen.add(clean)
+                if len(terms) >= 50:
+                    return True
+        return False
+
+    # Bible/Standby Mode: feed the active chapter's book name + key words so
+    # Sarvam recognizes rare Tamil biblical names & chapter vocabulary better.
+    if session.mode in ("bible", "standby"):
+        ab = session.active_bible or {}
+        b_num = ab.get("book_number")
+        ch = ab.get("chapter")
+        b_name = str(ab.get("book_name") or "").strip()
+        if b_name and _push_text(b_name):
+            return terms
+        if b_num and ch:
+            try:
+                cur_v = int(ab.get("verse") or 1)
+                rows = _get_conn().execute(
+                    """
+                    SELECT v.text FROM bible_verses v
+                    JOIN bible_translations t ON t.id = v.translation_id
+                    WHERE v.book_number = ? AND v.chapter = ? AND v.verse >= ?
+                    ORDER BY v.verse ASC
+                    LIMIT 10
+                    """,
+                    (b_num, ch, max(1, cur_v)),
+                ).fetchall()
+                for r in rows:
+                    if _push_text(str(r["text"] or "")):
+                        return terms
+            except Exception as exc:
+                logger.debug("Bible keyterms query failed: %s", exc)
+        return terms
+
+    # Song Mode: prioritize chorus/active song words first.
+    # Sarvam rejects keyterms containing commas or semicolons (HTTP 400).
+    candidates = aligner.build_candidates(session)
+    ordered = sorted(
+        candidates,
+        key=lambda c: 0 if str(getattr(c, "section_type", "")).lower() == "chorus" else 1,
+    )
+    for c in ordered:
+        raw = str(getattr(c, "text", "") or "").strip()
+        if raw and _push_text(raw):
+            return terms
     return terms
 
 
@@ -351,9 +403,13 @@ def _schedule_coro(coro: Any) -> None:
 
 def _on_audio_transcript(text: str, confidence: float) -> None:
     session = _get_session()
+    engine = _get_audio_engine()
+    # Never advance or switch songs/verses when recording is off
+    if not session.listening or not engine.status().get("running"):
+        return
     aligner = _get_aligner()
     result = aligner.process_transcript(session, text)
-    _get_audio_engine().set_last_result(
+    engine.set_last_result(
         result.get("action", ""), result.get("confidence")
     )
     _schedule_coro(session.broadcast_snapshot())
@@ -428,6 +484,95 @@ async def health() -> JSONResponse:
     return JSONResponse({"ok": True, "version": APP_VERSION, "port": PORT})
 
 
+@app.get("/api/v1/readiness")
+async def readiness_check(request: Request) -> JSONResponse:
+    """Pre-service readiness checklist for operator desktop."""
+    _require_loopback(request)
+    import shutil
+    import subprocess
+
+    conn = _get_conn()
+    song_count = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
+    bible_count = int(conn.execute("SELECT COUNT(*) FROM bible_verses").fetchone()[0])
+    ffmpeg_ok = bool(shutil.which("ffmpeg"))
+
+    eng = _get_audio_engine()
+    eng_st = eng.status() if eng else {}
+    voice_backend = str(eng_st.get("engine") or "manual")
+    voice_ready = bool(eng_st.get("configured")) or voice_backend == "manual"
+
+    wifi_profile = "unknown"
+    if os.name == "nt":
+        try:
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            proc = await asyncio.to_thread(
+                subprocess.run,
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    "(Get-NetConnectionProfile | Select-Object -First 1 -ExpandProperty NetworkCategory)",
+                ],
+                capture_output=True, text=True, timeout=4, creationflags=creationflags,
+            )
+            val = (proc.stdout or "").strip()
+            if val:
+                wifi_profile = val
+        except Exception as exc:
+            logger.debug("Readiness wifi profile check failed: %s", exc)
+
+    bg_items = list_backgrounds()
+    bg_videos = sum(1 for it in bg_items if it.get("kind") == "video")
+    bg_photos = sum(1 for it in bg_items if it.get("kind") == "photo")
+
+    checks = [
+        {
+            "id": "songs",
+            "label": "Song Library",
+            "ok": song_count > 0,
+            "detail": f"{song_count:,} songs loaded",
+        },
+        {
+            "id": "bible",
+            "label": "Bible Database",
+            "ok": bible_count > 0,
+            "detail": f"{bible_count:,} verses loaded",
+        },
+        {
+            "id": "network",
+            "label": "Wi-Fi Network Profile",
+            "ok": wifi_profile.lower() in ("private", "domainauthenticated", "unknown"),
+            "warn": wifi_profile.lower() == "public",
+            "detail": (
+                "Public Wi-Fi — switch to Private so phones can connect"
+                if wifi_profile.lower() == "public"
+                else f"Profile: {wifi_profile}"
+            ),
+        },
+        {
+            "id": "voice",
+            "label": "Voice Recognition",
+            "ok": voice_ready,
+            "detail": (
+                "Manual slide mode"
+                if voice_backend == "manual"
+                else (f"{voice_backend} configured" if voice_ready else f"{voice_backend} needs API key or model")
+            ),
+        },
+        {
+            "id": "backgrounds",
+            "label": "Background Media",
+            "ok": (bg_videos + bg_photos) > 0,
+            "detail": f"{bg_videos} videos, {bg_photos} photos",
+        },
+        {
+            "id": "thumbs",
+            "label": "Fast Video Thumbnails (ffmpeg)",
+            "ok": ffmpeg_ok,
+            "detail": "Ready (cached 320px JPEGs)" if ffmpeg_ok else "ffmpeg not installed — using live preview",
+        },
+    ]
+    return JSONResponse({"ok": all(c["ok"] for c in checks), "checks": checks})
+
+
 # ---------------------------------------------------------------------------
 # State snapshot (REST fallback)
 # ---------------------------------------------------------------------------
@@ -492,58 +637,172 @@ async def list_songs(
     if q and q.strip():
         norm_q = normalize_key(q.strip())
         words = [w for w in norm_q.split() if len(w) >= 2]
-        if words and fts5_available(conn):
-            try:
-                and_expr = " AND ".join(f'"{w}"' for w in words[:3])
-                if lang_filter:
-                    rows = conn.execute(
-                        """
-                        SELECT s.id, s.title, s.language, s.license_status,
-                               s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key
-                        FROM songs s
-                        JOIN songs_fts f ON f.song_id = s.id
-                        WHERE songs_fts MATCH ? AND s.language = ?
-                        ORDER BY bm25(songs_fts)
-                        LIMIT ? OFFSET ?
-                        """,
-                        (and_expr, lang_filter, limit, offset),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        """
-                        SELECT s.id, s.title, s.language, s.license_status,
-                               s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key
-                        FROM songs s
-                        JOIN songs_fts f ON f.song_id = s.id
-                        WHERE songs_fts MATCH ?
-                        ORDER BY bm25(songs_fts)
-                        LIMIT ? OFFSET ?
-                        """,
-                        (and_expr, limit, offset),
-                    ).fetchall()
-            except Exception as exc:
-                logger.warning("FTS5 song query failed, falling back to LIKE: %s", exc)
-                if lang_filter:
-                    rows = conn.execute(
-                        "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE (title_normalized LIKE ? OR keywords_normalized LIKE ?) AND language = ? ORDER BY title ASC LIMIT ? OFFSET ?",
-                        (f"%{norm_q}%", f"%{norm_q}%", lang_filter, limit, offset),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE title_normalized LIKE ? OR keywords_normalized LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?",
-                        (f"%{norm_q}%", f"%{norm_q}%", limit, offset),
-                    ).fetchall()
-        else:
+        seen_ids: set[str] = set()
+        merged_rows: list[Any] = []
+
+        def _add_rows(batch: list[Any]) -> None:
+            for row in batch:
+                rid = row["id"]
+                if rid not in seen_ids:
+                    seen_ids.add(rid)
+                    merged_rows.append(row)
+
+        base_cols = (
+            "s.id, s.title, s.language, s.license_status, "
+            "s.default_arrangement, s.tempo_bpm, s.time_signature, s.musical_key"
+        )
+        # SQLite FTS5 trigram needs tokens with >= 3 chars; 2-char tokens break MATCH
+        fts_words = [w for w in words if len(w) >= 3]
+        if norm_q and fts5_available(conn):
+            # 0) Exact phrase in title/keywords FTS5 (fastest, highest precision)
+            if len(norm_q) >= 3:
+                try:
+                    phrase_expr = f'"{norm_q}"'
+                    if lang_filter:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? AND s.language = ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (phrase_expr, lang_filter, limit + offset),
+                        ).fetchall())
+                    else:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (phrase_expr, limit + offset),
+                        ).fetchall())
+                except Exception as exc:
+                    logger.warning("FTS5 song phrase query failed: %s", exc)
+
+                # 0b) Exact phrase in lyric lines FTS5 (puts exact lyric matches right in the pool!)
+                try:
+                    phrase_expr = f'"{norm_q}"'
+                    if lang_filter:
+                        _add_rows(conn.execute(
+                            f"""
+                            SELECT DISTINCT {base_cols}
+                            FROM song_lines_fts lf
+                            JOIN songs s ON s.id = lf.song_id
+                            WHERE song_lines_fts MATCH ? AND s.language = ?
+                            ORDER BY bm25(song_lines_fts)
+                            LIMIT ?
+                            """,
+                            (phrase_expr, lang_filter, (limit + offset) * 2),
+                        ).fetchall())
+                    else:
+                        _add_rows(conn.execute(
+                            f"""
+                            SELECT DISTINCT {base_cols}
+                            FROM song_lines_fts lf
+                            JOIN songs s ON s.id = lf.song_id
+                            WHERE song_lines_fts MATCH ?
+                            ORDER BY bm25(song_lines_fts)
+                            LIMIT ?
+                            """,
+                            (phrase_expr, (limit + offset) * 2),
+                        ).fetchall())
+                except Exception as exc:
+                    logger.warning("FTS5 line phrase query failed: %s", exc)
+
+            # 1) Title/keyword FTS5 AND (3+ char tokens only)
+            if fts_words and len(merged_rows) < limit + offset:
+                try:
+                    and_expr = " AND ".join(f'"{w}"' for w in fts_words[:4])
+                    if lang_filter:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? AND s.language = ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (and_expr, lang_filter, limit + offset),
+                        ).fetchall())
+                    else:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (and_expr, limit + offset),
+                        ).fetchall())
+                except Exception as exc:
+                    logger.warning("FTS5 song AND query failed: %s", exc)
+
+            # 2) Lyric-line FTS5 AND (3+ char tokens only)
+            if fts_words and len(merged_rows) < limit + offset:
+                try:
+                    line_expr = " AND ".join(f'"{w}"' for w in fts_words[:4])
+                    if lang_filter:
+                        _add_rows(conn.execute(
+                            f"""
+                            SELECT DISTINCT {base_cols}
+                            FROM song_lines_fts lf
+                            JOIN songs s ON s.id = lf.song_id
+                            WHERE song_lines_fts MATCH ? AND s.language = ?
+                            ORDER BY bm25(song_lines_fts)
+                            LIMIT ?
+                            """,
+                            (line_expr, lang_filter, (limit + offset) * 2),
+                        ).fetchall())
+                    else:
+                        _add_rows(conn.execute(
+                            f"""
+                            SELECT DISTINCT {base_cols}
+                            FROM song_lines_fts lf
+                            JOIN songs s ON s.id = lf.song_id
+                            WHERE song_lines_fts MATCH ?
+                            ORDER BY bm25(song_lines_fts)
+                            LIMIT ?
+                            """,
+                            (line_expr, (limit + offset) * 2),
+                        ).fetchall())
+                except Exception as exc:
+                    logger.warning("FTS5 line AND query failed: %s", exc)
+
+            # 3) Broader OR match on songs_fts & song_lines_fts if still sparse
+            if len(merged_rows) < min(10, limit + offset) and len(fts_words) > 1:
+                or_expr = " OR ".join(f'"{w}"' for w in fts_words[:4])
+                try:
+                    if lang_filter:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? AND s.language = ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (or_expr, lang_filter, limit + offset),
+                        ).fetchall())
+                    else:
+                        _add_rows(conn.execute(
+                            f"SELECT {base_cols} FROM songs s JOIN songs_fts f ON f.song_id = s.id WHERE songs_fts MATCH ? ORDER BY bm25(songs_fts) LIMIT ?",
+                            (or_expr, limit + offset),
+                        ).fetchall())
+                except Exception as exc:
+                    logger.warning("FTS5 song OR query failed: %s", exc)
+
+        # 4) LIKE fallback on normalized title/keywords AND lyrics (handles 2-char tokens like "By Thee the")
+        if len(merged_rows) < min(10, limit + offset) and norm_q:
+            like_pat = f"%{norm_q}%"
             if lang_filter:
-                rows = conn.execute(
-                    "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE (title_normalized LIKE ? OR keywords_normalized LIKE ?) AND language = ? ORDER BY title ASC LIMIT ? OFFSET ?",
-                    (f"%{norm_q}%", f"%{norm_q}%", lang_filter, limit, offset),
-                ).fetchall()
+                _add_rows(conn.execute(
+                    f"SELECT {base_cols} FROM songs s WHERE (s.title_normalized LIKE ? OR s.keywords_normalized LIKE ?) AND s.language = ? ORDER BY s.title ASC LIMIT ?",
+                    (like_pat, like_pat, lang_filter, limit + offset),
+                ).fetchall())
+                if len(merged_rows) < min(10, limit + offset):
+                    _add_rows(conn.execute(
+                        f"""
+                        SELECT DISTINCT {base_cols}
+                        FROM song_lines l JOIN song_sections sec ON sec.id = l.section_id
+                        JOIN songs s ON s.id = sec.song_id
+                        WHERE l.normalized_key LIKE ? AND s.language = ?
+                        LIMIT ?
+                        """,
+                        (like_pat, lang_filter, limit + offset),
+                    ).fetchall())
             else:
-                rows = conn.execute(
-                    "SELECT id, title, language, license_status, default_arrangement, tempo_bpm, time_signature, musical_key FROM songs WHERE title_normalized LIKE ? OR keywords_normalized LIKE ? ORDER BY title ASC LIMIT ? OFFSET ?",
-                    (f"%{norm_q}%", f"%{norm_q}%", limit, offset),
-                ).fetchall()
+                _add_rows(conn.execute(
+                    f"SELECT {base_cols} FROM songs s WHERE s.title_normalized LIKE ? OR s.keywords_normalized LIKE ? ORDER BY s.title ASC LIMIT ?",
+                    (like_pat, like_pat, limit + offset),
+                ).fetchall())
+                if len(merged_rows) < min(10, limit + offset):
+                    _add_rows(conn.execute(
+                        f"""
+                        SELECT DISTINCT {base_cols}
+                        FROM song_lines l JOIN song_sections sec ON sec.id = l.section_id
+                        JOIN songs s ON s.id = sec.song_id
+                        WHERE l.normalized_key LIKE ?
+                        LIMIT ?
+                        """,
+                        (like_pat, limit + offset),
+                    ).fetchall())
+
+        rows = merged_rows[offset : offset + limit]
     else:
         if lang_filter:
             rows = conn.execute(
@@ -571,6 +830,25 @@ async def list_songs(
     english_count = int(counts_row["english_count"] or 0)
     mixed_count = int(counts_row["mixed_count"] or 0)
     norm_q_for_score = normalize_key(q.strip()) if (q and q.strip()) else ""
+    # Batch-fetch matched lyric lines in ONE query (eliminates N+1 per-song SELECTs)
+    matched_lines_by_song: dict[str, str] = {}
+    if norm_q_for_score and rows:
+        song_ids = [r["id"] for r in rows]
+        placeholders = ",".join("?" for _ in song_ids)
+        lrows = conn.execute(
+            f"""
+            SELECT sec.song_id, l.text_tamil, l.text_english, l.text_tanglish
+            FROM song_lines l
+            JOIN song_sections sec ON sec.id = l.section_id
+            WHERE sec.song_id IN ({placeholders}) AND l.normalized_key LIKE ?
+            """,
+            (*song_ids, f"%{norm_q_for_score}%"),
+        ).fetchall()
+        for lr in lrows:
+            sid_m = lr["song_id"]
+            if sid_m not in matched_lines_by_song:
+                matched_lines_by_song[sid_m] = lr["text_tamil"] or lr["text_english"] or lr["text_tanglish"] or ""
+
     items = []
     for idx, r in enumerate(rows):
         entry: dict[str, Any] = {
@@ -584,21 +862,36 @@ async def list_songs(
             "musical_key": r["musical_key"],
         }
         if norm_q_for_score:
-            from difflib import SequenceMatcher
+            from .normalization import weighted_edit_similarity
             norm_title = normalize_key(r["title"] or "")
+            matched_line: str | None = matched_lines_by_song.get(r["id"]) or None
+            phrase_in_line = bool(matched_line)
             if norm_title == norm_q_for_score:
                 conf = 100
             elif norm_title.startswith(norm_q_for_score):
-                conf = min(98, max(88, int(round(90 + 8 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
+                conf = min(99, max(90, int(round(92 + 7 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
             elif norm_q_for_score in norm_title:
-                conf = min(94, max(78, int(round(78 + 16 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
+                conf = min(95, max(82, int(round(82 + 13 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
+            elif phrase_in_line:
+                conf = 90
             else:
-                ratio = SequenceMatcher(None, norm_q_for_score, norm_title).ratio()
-                # FTS5 matched lyrics/keywords even if title differs; reward top bm25 ranks modestly
-                rank_floor = max(55, 86 - idx * 3)
-                conf = min(92, max(rank_floor, int(round(ratio * 100))))
+                sim = weighted_edit_similarity(norm_q_for_score, norm_title)
+                rank_floor = max(55, 84 - idx * 3)
+                conf = min(88, max(rank_floor, int(round(sim * 100))))
             entry["confidence"] = conf
+            if matched_line:
+                entry["matched_line"] = matched_line
+            recent_ids = _get_session()._recent_song_ids
+            recent_rank = (len(recent_ids) - recent_ids.index(r["id"])) if r["id"] in recent_ids else 0
+            entry["_sort_key"] = (
+                1 if norm_title == norm_q_for_score else 0,
+                1 if phrase_in_line else 0,
+                conf,
+                recent_rank,
+            )
         items.append(entry)
+    if norm_q_for_score:
+        items.sort(key=lambda x: x.pop("_sort_key", (0, 0, 0, 0)), reverse=True)
     return JSONResponse(
         {
             "items": items,
@@ -641,8 +934,13 @@ async def get_song_catalog_status() -> JSONResponse:
 
     conn = _get_conn()
     cnt = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
-    local_clean = PROJECT_ROOT / "exports" / "songs_catalog.json"
-    local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
+    _exports_dir = (
+        PROJECT_ROOT / "resources" / "exports"
+        if (PROJECT_ROOT / "resources" / "exports").exists()
+        else PROJECT_ROOT / "exports"
+    )
+    local_clean = _exports_dir / "songs_catalog.json"
+    local_catalog = _exports_dir / "songs_catalog_merged.json"
     return JSONResponse(
         {
             "ok": True,
@@ -663,8 +961,13 @@ async def download_song_catalog(request: Request) -> JSONResponse:
     raw_body = await request.body()
     body = json.loads(raw_body) if raw_body else {}
     explicit_url = str(body.get("url") or os.environ.get("SANGEETHAM_CATALOG_URL", "")).strip()
-    local_clean = PROJECT_ROOT / "exports" / "songs_catalog.json"
-    local_merged = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
+    _exports_dir = (
+        PROJECT_ROOT / "resources" / "exports"
+        if (PROJECT_ROOT / "resources" / "exports").exists()
+        else PROJECT_ROOT / "exports"
+    )
+    local_clean = _exports_dir / "songs_catalog.json"
+    local_merged = _exports_dir / "songs_catalog_merged.json"
     local_catalog = local_clean if local_clean.exists() else local_merged
 
     songs_data: list[dict[str, Any]] | None = None
@@ -834,6 +1137,97 @@ async def download_song_catalog(request: Request) -> JSONResponse:
     )
 
 
+def _find_exact_duplicate_groups(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    _non_word = re.compile(r"[^\w\u0B80-\u0BFF]+", re.UNICODE)
+    def _nkey(s: str) -> str:
+        return _non_word.sub("", (s or "").lower()).strip()
+
+    songs = conn.execute(
+        "SELECT id, title, language, created_at FROM songs ORDER BY created_at ASC, id ASC"
+    ).fetchall()
+    # Batch-fetch all lines once instead of N+1
+    lyrics_by_song: dict[str, list[str]] = {}
+    for lr in conn.execute(
+        """
+        SELECT s.song_id, l.text_tamil, l.text_tanglish, l.text_english
+        FROM song_lines l
+        JOIN song_sections s ON s.id = l.section_id
+        ORDER BY s.sort_order, l.line_order
+        """
+    ).fetchall():
+        parts = lyrics_by_song.setdefault(lr["song_id"], [])
+        for col in ("text_tamil", "text_tanglish", "text_english"):
+            v = lr[col]
+            if v:
+                parts.append(str(v))
+
+    buckets: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in songs:
+        tkey = _nkey(row["title"])
+        lkey = _nkey(" ".join(lyrics_by_song.get(row["id"], [])))
+        if not tkey:
+            continue
+        buckets.setdefault((tkey, lkey), []).append({
+            "id": row["id"],
+            "title": row["title"],
+            "language": row["language"],
+            "created_at": row["created_at"],
+        })
+
+    groups: list[dict[str, Any]] = []
+    for entries in buckets.values():
+        if len(entries) > 1:
+            groups.append({
+                "keep": entries[0],
+                "duplicates": entries[1:],
+            })
+    return groups
+
+
+@app.get("/api/v1/songs/duplicates")
+async def get_song_duplicates(request: Request) -> JSONResponse:
+    _require_loopback(request)
+    groups = _find_exact_duplicate_groups(_get_conn())
+    total_removable = sum(len(g["duplicates"]) for g in groups)
+    return JSONResponse({
+        "ok": True,
+        "group_count": len(groups),
+        "total_removable": total_removable,
+        "groups": groups[:50],
+    })
+
+
+@app.post("/api/v1/songs/duplicates/clean")
+async def clean_song_duplicates(request: Request) -> JSONResponse:
+    _require_loopback(request)
+    conn = _get_conn()
+    groups = _find_exact_duplicate_groups(conn)
+    removed = 0
+    session = _get_session()
+    for g in groups:
+        keep_id = g["keep"]["id"]
+        for dup in g["duplicates"]:
+            dup_id = dup["id"]
+            # Repoint playlist entries to the kept song (or remove if already present)
+            # to satisfy service_playlist_items.song_id ON DELETE RESTRICT.
+            conn.execute(
+                """
+                UPDATE OR IGNORE service_playlist_items
+                SET song_id = ?
+                WHERE song_id = ?
+                """,
+                (keep_id, dup_id),
+            )
+            conn.execute("DELETE FROM service_playlist_items WHERE song_id = ?", (dup_id,))
+            remove_song_from_fts(conn, dup_id)
+            conn.execute("DELETE FROM songs WHERE id = ?", (dup_id,))
+            session.invalidate_song_cache(dup_id)
+            removed += 1
+    if removed:
+        conn.commit()
+    return JSONResponse({"ok": True, "removed": removed, "groups_cleaned": len(groups)})
+
+
 @app.get("/api/v1/songs/{song_id}")
 async def get_song(song_id: str) -> JSONResponse:
     conn = _get_conn()
@@ -885,6 +1279,47 @@ async def create_song(request: Request) -> JSONResponse:
         parsed = parse_sangeetham_song(str(text))
     else:
         parsed = body
+    force = bool(body.get("force", False))
+    if not force:
+        title = str(parsed.get("title") or "").strip()
+        if title:
+            _non_word = re.compile(r"[^\w\u0B80-\u0BFF]+", re.UNICODE)
+            def _nkey(s: str) -> str:
+                return _non_word.sub("", (s or "").lower()).strip()
+            tn = _nkey(title)
+            def _extract_line_parts(ln: Any) -> list[str]:
+                if isinstance(ln, dict):
+                    return [str(ln[f]) for f in ("text_tamil", "text_tanglish", "text_english") if ln.get(f)]
+                if isinstance(ln, (list, tuple)):
+                    return [str(x) for x in ln if x]
+                return [str(ln)] if ln else []
+            new_lyrics = _nkey(" ".join(
+                part
+                for sec in (parsed.get("sections") or [])
+                for ln in (sec.get("lines") or [])
+                for part in _extract_line_parts(ln)
+            ))
+            conn = _get_conn()
+            for r in conn.execute("SELECT id, title FROM songs").fetchall():
+                if _nkey(r["title"]) != tn:
+                    continue
+                lrows = conn.execute(
+                    """
+                    SELECT l.text_tamil, l.text_tanglish, l.text_english
+                    FROM song_lines l JOIN song_sections s ON s.id = l.section_id
+                    WHERE s.song_id = ?
+                    ORDER BY s.sort_order, l.line_order
+                    """,
+                    (r["id"],),
+                ).fetchall()
+                existing_lyrics = _nkey(" ".join(
+                    str(lr[c]) for lr in lrows for c in ("text_tamil", "text_tanglish", "text_english") if lr[c]
+                ))
+                if existing_lyrics == new_lyrics:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"duplicate_song: '{r['title']}' already exists (id={r['id']}). Pass force=true to add anyway.",
+                    )
     return _upsert_song_from_parsed(parsed, existing_id=None)
 
 
@@ -912,6 +1347,7 @@ async def delete_song(song_id: str) -> JSONResponse:
     remove_song_from_fts(conn, song_id)
     conn.execute("DELETE FROM songs WHERE id = ?", (song_id,))
     conn.commit()
+    _get_session().invalidate_song_cache(song_id)
     return JSONResponse({"ok": True})
 
 
@@ -1037,6 +1473,7 @@ def _upsert_song_from_parsed(parsed: dict[str, Any], existing_id: str | None) ->
 
     conn.commit()
     index_song_in_fts(conn, song_id)
+    _get_session().invalidate_song_cache(song_id)
     return JSONResponse({"ok": True, "song_id": song_id})
 
 
@@ -1283,75 +1720,151 @@ async def list_books_query(translation: str = Query(default="TA")) -> JSONRespon
 @app.get("/api/v1/bible/search")
 async def search_bible(
     q: str = Query(default=""),
-    translation: str = Query(default="TA"),
+    translation: str = Query(default="ALL"),
     limit: int = Query(default=25, ge=1, le=200),
 ) -> JSONResponse:
     query = q.strip()
     if not query:
         return JSONResponse({"items": []})
     conn = _get_conn()
-    # Try reference parsing first (e.g., "John 3:16", "யோவான் 3:16")
-    parsed = parse_bible_reference(query)
-    if parsed and parsed.chapter:
+    tr_filter = translation.strip().upper()
+    filter_single = tr_filter not in ("", "ALL", "*")
+
+    def _run_ref(use_filter: bool) -> list[Any]:
+        # Guard against full verse sentences accidentally containing a book/number word
+        if len(query.split()) > 5:
+            return []
+        parsed = parse_bible_reference(query)
+        if not (parsed and parsed.chapter):
+            return []
         if parsed.verse is not None:
-            ref_rows = conn.execute(
+            if use_filter:
+                return conn.execute(
+                    """
+                    SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
+                    FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+                    WHERE UPPER(t.code) = ? AND v.book_number = ? AND v.chapter = ? AND v.verse = ?
+                    LIMIT ?
+                    """,
+                    (tr_filter, parsed.book_number, parsed.chapter, parsed.verse, limit),
+                ).fetchall()
+            return conn.execute(
                 """
                 SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
-                FROM bible_verses v
-                JOIN bible_translations t ON t.id = v.translation_id
-                WHERE UPPER(t.code) = UPPER(?) AND v.book_number = ? AND v.chapter = ? AND v.verse = ?
+                FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+                WHERE v.book_number = ? AND v.chapter = ? AND v.verse = ?
+                ORDER BY CASE WHEN UPPER(t.code) = 'TA' THEN 0 ELSE 1 END, t.code ASC
                 LIMIT ?
                 """,
-                (translation, parsed.book_number, parsed.chapter, parsed.verse, limit),
+                (parsed.book_number, parsed.chapter, parsed.verse, limit),
             ).fetchall()
-        else:
-            ref_rows = conn.execute(
+        if use_filter:
+            return conn.execute(
                 """
                 SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
-                FROM bible_verses v
-                JOIN bible_translations t ON t.id = v.translation_id
-                WHERE UPPER(t.code) = UPPER(?) AND v.book_number = ? AND v.chapter = ?
-                ORDER BY v.verse ASC
-                LIMIT ?
+                FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+                WHERE UPPER(t.code) = ? AND v.book_number = ? AND v.chapter = ?
+                ORDER BY v.verse ASC LIMIT ?
                 """,
-                (translation, parsed.book_number, parsed.chapter, limit),
+                (tr_filter, parsed.book_number, parsed.chapter, limit),
             ).fetchall()
-        if ref_rows:
-            return JSONResponse({"items": [dict(r) for r in ref_rows]})
+        return conn.execute(
+            """
+            SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
+            FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+            WHERE v.book_number = ? AND v.chapter = ?
+            ORDER BY CASE WHEN UPPER(t.code) = 'TA' THEN 0 ELSE 1 END, v.verse ASC LIMIT ?
+            """,
+            (parsed.book_number, parsed.chapter, limit),
+        ).fetchall()
+
+    # 1) Direct Bible reference parsing (prefers filter, falls back across ALL translations)
+    ref_rows = _run_ref(filter_single)
+    if not ref_rows and filter_single:
+        ref_rows = _run_ref(False)
+    if ref_rows:
+        return JSONResponse({"items": [dict(r) for r in ref_rows]})
 
     norm_q = normalize_key(query)
     words = [w for w in norm_q.split() if len(w) >= 3]
-    rows = []
+    pool_limit = max(limit * 8, 60)
+    rows: list[Any] = []
     if words and fts5_available(conn):
-        try:
-            expr = " AND ".join(f'"{w}"' for w in words[:4])
-            rows = conn.execute(
-                """
-                SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
-                FROM bible_verses v
-                JOIN bible_translations t ON t.id = v.translation_id
-                JOIN bible_verses_fts f ON f.verse_id = v.id
-                WHERE bible_verses_fts MATCH ? AND UPPER(t.code) = UPPER(?)
-                ORDER BY bm25(bible_verses_fts)
-                LIMIT ?
-                """,
-                (expr, translation, limit),
-            ).fetchall()
-        except Exception as exc:
-            logger.warning("FTS5 bible search failed, falling back to LIKE: %s", exc)
+        phrase_expr = f'"{norm_q}"' if len(norm_q) >= 3 else None
+        and_expr = " AND ".join(f'"{w}"' for w in words[:4])
+        for expr in ([phrase_expr, and_expr] if phrase_expr else [and_expr]):
+            if rows:
+                break
+            try:
+                if filter_single:
+                    rows = conn.execute(
+                        """
+                        SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
+                        FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+                        JOIN bible_verses_fts f ON f.verse_id = v.id
+                        WHERE bible_verses_fts MATCH ? AND UPPER(t.code) = ?
+                        ORDER BY bm25(bible_verses_fts) LIMIT ?
+                        """,
+                        (expr, tr_filter, pool_limit),
+                    ).fetchall()
+                if not rows:
+                    rows = conn.execute(
+                        """
+                        SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
+                        FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+                        JOIN bible_verses_fts f ON f.verse_id = v.id
+                        WHERE bible_verses_fts MATCH ?
+                        ORDER BY bm25(bible_verses_fts) LIMIT ?
+                        """,
+                        (expr, pool_limit),
+                    ).fetchall()
+            except Exception as exc:
+                logger.warning("FTS5 bible search failed, falling back to LIKE: %s", exc)
     if not rows:
         rows = conn.execute(
             """
             SELECT v.id, v.book_number, v.book_name, v.chapter, v.verse, v.text, t.code AS translation_code
-            FROM bible_verses v
-            JOIN bible_translations t ON t.id = v.translation_id
-            WHERE UPPER(t.code) = UPPER(?) AND (v.normalized_key LIKE ? OR v.text LIKE ?)
-            ORDER BY v.book_number, v.chapter, v.verse
+            FROM bible_verses v JOIN bible_translations t ON t.id = v.translation_id
+            WHERE v.normalized_key LIKE ? OR v.text LIKE ? OR v.book_name LIKE ?
+            ORDER BY CASE WHEN UPPER(t.code) = 'TA' THEN 0 ELSE 1 END, v.book_number, v.chapter, v.verse
             LIMIT ?
             """,
-            (translation, f"%{norm_q}%", f"%{query}%", limit),
+            (f"%{norm_q}%", f"%{query}%", f"%{query}%", pool_limit),
         ).fetchall()
-    return JSONResponse({"items": [dict(r) for r in rows]})
+    # Re-rank Bible hits so exact normalized phrase matches always come first
+    # (e.g. "for God so loved" -> John 3:16 ahead of 1 John 4:7)
+    out_items = [dict(r) for r in rows]
+    if norm_q and out_items:
+        def _bible_rank(item: dict[str, Any]) -> tuple[int, int, int]:
+            nk = normalize_key(f"{item.get('book_name', '')} {item.get('text', '')}")
+            exact_phrase = 1 if norm_q in nk else 0
+            raw_phrase = 1 if query.lower() in (item.get("text") or "").lower() else 0
+            prefer_ta = 1 if str(item.get("translation_code") or "").upper() == "TA" else 0
+            return (raw_phrase, exact_phrase, prefer_ta)
+        out_items.sort(key=_bible_rank, reverse=True)
+    return JSONResponse({"items": out_items[:limit]})
+
+
+@app.get("/api/v1/search")
+async def universal_search(
+    q: str = Query(default=""),
+    limit: int = Query(default=25, ge=1, le=100),
+) -> JSONResponse:
+    """Universal search across ALL song titles, lyrics, and Bible verses/references.
+    Always ignores the current recognition mode (song vs bible).
+    """
+    query = q.strip()
+    if not query:
+        return JSONResponse({"songs": [], "bible": [], "items": []})
+    song_res = await list_songs(q=query, lang=None, category=None, limit=limit, offset=0)
+    bible_res = await search_bible(q=query, translation="ALL", limit=min(limit, 20))
+    songs = json.loads(song_res.body.decode("utf-8")).get("items", [])
+    bible = json.loads(bible_res.body.decode("utf-8")).get("items", [])
+    combined = (
+        [{"kind": "bible", **b} for b in bible[:10]]
+        + [{"kind": "song", **s} for s in songs[:limit]]
+    )
+    return JSONResponse({"songs": songs, "bible": bible, "items": combined})
 
 
 @app.get("/api/v1/bible/passage")
@@ -1698,17 +2211,28 @@ async def get_audio_status() -> JSONResponse:
 @app.post("/api/v1/audio/start")
 async def start_audio(request: Request) -> JSONResponse:
     _require_loopback_or_pairing_code(request)
+    session = _get_session()
     ok, err = _get_audio_engine().start()
     if not ok:
+        session.listening = False
+        session._bump()
+        await session.broadcast_snapshot()
         raise HTTPException(status_code=503, detail=err or "audio_start_failed")
-    return JSONResponse({"ok": True})
+    session.listening = True
+    session._bump()
+    await session.broadcast_snapshot()
+    return JSONResponse({"ok": True, "listening": True})
 
 
 @app.post("/api/v1/audio/stop")
 async def stop_audio(request: Request) -> JSONResponse:
     _require_loopback_or_pairing_code(request)
+    session = _get_session()
     _get_audio_engine().stop()
-    return JSONResponse({"ok": True})
+    session.listening = False
+    session._bump()
+    await session.broadcast_snapshot()
+    return JSONResponse({"ok": True, "listening": False})
 
 
 @app.post("/api/v1/audio/configure")
@@ -1939,6 +2463,62 @@ async def delete_voice_alias(alias_id: str, request: Request) -> JSONResponse:
 # ---------------------------------------------------------------------------
 # Backgrounds
 # ---------------------------------------------------------------------------
+
+
+@app.get("/api/v1/backgrounds/thumb")
+async def get_background_thumb(url: str = Query(default="")) -> Response:
+    """Return a cached 320x180 JPEG thumbnail for a local background video."""
+    import hashlib
+    import shutil
+    import subprocess
+    from urllib.parse import unquote
+    from .config import DATA_DIR
+
+    raw_url = (url or "").split("?")[0].strip()
+    if not raw_url.startswith("/api/v1/backgrounds/"):
+        raise HTTPException(status_code=400, detail="invalid_background_url")
+
+    parts = [p for p in raw_url.removeprefix("/api/v1/backgrounds/").split("/") if p]
+    target: Path | None = None
+    if len(parts) == 2 and parts[0] in ("videos", "photos"):
+        target = resolve_background_file(parts[0], unquote(parts[1]))
+    elif len(parts) == 3 and parts[0] == "extra":
+        target = resolve_extra_background_file(parts[1], unquote(parts[2]))
+
+    if target is None or not target.exists():
+        raise HTTPException(status_code=404, detail="background_not_found")
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise HTTPException(status_code=404, detail="ffmpeg_not_available")
+
+    thumbs_dir = DATA_DIR / "thumbs"
+    thumbs_dir.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(f"{target}:{target.stat().st_mtime_ns}".encode("utf-8")).hexdigest()[:24]
+    thumb_path = thumbs_dir / f"{key}.jpg"
+
+    if not thumb_path.exists():
+        try:
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) if os.name == "nt" else 0
+            await asyncio.to_thread(
+                subprocess.run,
+                [
+                    ffmpeg, "-y", "-ss", "1.0", "-i", str(target),
+                    "-frames:v", "1", "-vf", "scale=320:-2", "-q:v", "4",
+                    str(thumb_path),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+                creationflags=creationflags,
+            )
+        except Exception as exc:
+            logger.debug("Video thumb generation failed for %s: %s", target, exc)
+            raise HTTPException(status_code=404, detail="thumb_failed")
+
+    if not thumb_path.exists():
+        raise HTTPException(status_code=404, detail="thumb_failed")
+    return FileResponse(str(thumb_path), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/api/v1/backgrounds")
@@ -2450,6 +3030,157 @@ async def list_local_events(limit: int = Query(default=50, ge=1, le=500)) -> JSO
 
 
 # ---------------------------------------------------------------------------
+# Offline ASR model detection & download
+# ---------------------------------------------------------------------------
+
+_OFFLINE_DL_STATE: dict[str, Any] = {
+    "running": False,
+    "model_id": None,
+    "status": "idle",  # idle | downloading | done | error
+    "error": None,
+}
+
+_OFFLINE_MODEL_CATALOG = [
+    {
+        "id": "tiny",
+        "repo_id": "Systran/faster-whisper-tiny",
+        "name": "Small / Fast (tiny)",
+        "size": "~75 MB",
+        "tier": "Low-end",
+        "spec": "Older laptops (4 GB RAM, CPU only)",
+    },
+    {
+        "id": "base",
+        "repo_id": "Systran/faster-whisper-base",
+        "name": "Balanced Light (base)",
+        "size": "~145 MB",
+        "tier": "Low-end",
+        "spec": "4–8 GB RAM, CPU only",
+    },
+    {
+        "id": "small",
+        "repo_id": "Systran/faster-whisper-small",
+        "name": "Mid-range (small)",
+        "size": "~465 MB",
+        "tier": "Mid-range",
+        "spec": "8–16 GB RAM, modern CPU or 4 GB GPU",
+    },
+    {
+        "id": "large-v3-turbo",
+        "repo_id": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        "name": "High-end (large-v3-turbo)",
+        "size": "~1.6 GB",
+        "tier": "High-end",
+        "spec": "16+ GB RAM & RTX 3060+ (6+ GB VRAM)",
+    },
+]
+
+
+def _detect_pc_specs() -> dict[str, Any]:
+    cpu_cores = os.cpu_count() or 4
+    ram_gb = 8.0
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            class _MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            stat = _MEMORYSTATUSEX()
+            stat.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(stat)):
+                ram_gb = round(stat.ullTotalPhys / (1024**3), 1)
+        except Exception as exc:
+            logger.debug("RAM detection failed: %s", exc)
+    else:
+        try:
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            ram_gb = round((pages * page_size) / (1024**3), 1)
+        except Exception:
+            pass
+
+    has_cuda = False
+    try:
+        import ctranslate2  # type: ignore
+
+        has_cuda = ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        has_cuda = False
+
+    if has_cuda and ram_gb >= 12:
+        recommended = "large-v3-turbo"
+    elif ram_gb <= 6 or cpu_cores <= 2:
+        recommended = "base"
+    else:
+        recommended = "small"
+
+    return {
+        "ram_gb": ram_gb,
+        "cpu_cores": cpu_cores,
+        "has_cuda": has_cuda,
+        "recommended_model": recommended,
+    }
+
+
+@app.get("/api/v1/offline/models")
+async def list_offline_models() -> JSONResponse:
+    specs = _detect_pc_specs()
+    rec = specs["recommended_model"]
+    models = [{**m, "recommended": m["id"] == rec} for m in _OFFLINE_MODEL_CATALOG]
+    return JSONResponse({"ok": True, "specs": specs, "models": models, "download": _OFFLINE_DL_STATE})
+
+
+@app.get("/api/v1/offline/download/status")
+async def offline_download_status() -> JSONResponse:
+    return JSONResponse({"ok": True, **_OFFLINE_DL_STATE})
+
+
+@app.post("/api/v1/offline/download")
+async def download_offline_model(request: Request) -> JSONResponse:
+    _require_loopback(request)
+    import threading
+
+    body = await request.json()
+    model_id = str(body.get("model_id") or "").strip()
+    meta = next((m for m in _OFFLINE_MODEL_CATALOG if m["id"] == model_id), None)
+    if not meta:
+        raise HTTPException(status_code=400, detail="invalid_model_id")
+    if _OFFLINE_DL_STATE["running"]:
+        return JSONResponse({"ok": True, "already_running": True, **_OFFLINE_DL_STATE})
+
+    _OFFLINE_DL_STATE.update({
+        "running": True,
+        "model_id": model_id,
+        "status": "downloading",
+        "error": None,
+    })
+
+    def _worker() -> None:
+        try:
+            from huggingface_hub import snapshot_download  # type: ignore
+
+            snapshot_download(repo_id=meta["repo_id"])
+            _OFFLINE_DL_STATE.update({"running": False, "status": "done", "error": None})
+        except Exception as exc:
+            logger.warning("Offline model download failed (%s): %s", model_id, exc)
+            _OFFLINE_DL_STATE.update({"running": False, "status": "error", "error": str(exc)})
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return JSONResponse({"ok": True, **_OFFLINE_DL_STATE})
+
+
+# ---------------------------------------------------------------------------
 # Update checker
 # ---------------------------------------------------------------------------
 
@@ -2486,18 +3217,58 @@ async def set_update_repo(request: Request) -> JSONResponse:
 @app.post("/api/v1/updates/install")
 async def update_install(request: Request) -> JSONResponse:
     _require_loopback(request)
+    from .db import set_setting
+
     raw = await request.body()
     body = json.loads(raw) if raw else {}
     asset_url = str(body.get("asset_url") or "") or None
     asset_name = str(body.get("asset_name") or "") or None
+    stage_only = bool(body.get("stage_only", True))
     result = download_and_launch_installer(
         asset_url=asset_url,
         asset_name=asset_name,
         repo=DEFAULT_GITHUB_REPO,
+        auto_launch=not stage_only,
     )
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "install_failed"))
+    if result.get("staged") and result.get("downloaded_path"):
+        set_setting(_get_conn(), "pending_update_path", str(result["downloaded_path"]))
     return JSONResponse(result)
+
+
+@app.get("/api/v1/updates/pending")
+async def update_pending(request: Request) -> JSONResponse:
+    _require_loopback(request)
+    from .db import get_setting
+
+    p = (get_setting(_get_conn(), "pending_update_path", "") or "").strip()
+    exists = bool(p and Path(p).exists())
+    return JSONResponse({"ok": True, "pending": exists, "path": p if exists else None})
+
+
+@app.post("/api/v1/updates/apply-restart")
+async def update_apply_restart(request: Request) -> JSONResponse:
+    _require_loopback(request)
+    import threading
+    from .db import get_setting, set_setting
+
+    conn = _get_conn()
+    p = (get_setting(conn, "pending_update_path", "") or "").strip()
+    if not p:
+        raise HTTPException(status_code=400, detail="no_pending_update")
+    res = launch_silent_update_and_restart(p)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "restart_update_failed"))
+    set_setting(conn, "pending_update_path", "")
+
+    def _exit_soon() -> None:
+        import time
+        time.sleep(0.35)
+        os._exit(0)
+
+    threading.Thread(target=_exit_soon, daemon=True).start()
+    return JSONResponse(res)
 
 
 # ---------------------------------------------------------------------------

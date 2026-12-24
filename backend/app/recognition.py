@@ -195,6 +195,11 @@ class ConstrainedSongAligner:
         self.min_margin = min_margin
         self.cooldown_ms = cooldown_ms
         self._last_advance_ms = 0.0
+        self._last_song_lock_ms = 0.0
+        self._last_song_lock_id: str | None = None
+        self._last_chorus_by_song: dict[str, str] = {}
+        self._pending_switch_target: tuple[str, str, str] | None = None
+        self._pending_switch_count = 0
         self._last_matched_pos: tuple[str, int] | None = None
         self._repeat_streak = 0
         self._pending_vote: tuple[str, str, int] | None = None
@@ -246,13 +251,26 @@ class ConstrainedSongAligner:
                 )
             )
 
-        _add_line(cur_sec, cur_line, prior=0.02, reason="repeat_current")
-        _add_line(cur_sec, cur_line + 1, prior=0.06, reason="next_line")
-        _add_line(cur_sec, cur_line + 2, prior=0.01, reason="skip_line")
-        _add_line(cur_sec, cur_line + 3, prior=0.0, reason="skip_line")
+        # Prioritize ALL lines across ALL sections of the active song so
+        # singing Verse 1 -> Verse 2 -> Chorus (any line) stays on this song
+        # instead of falling through to a different song in the database.
+        seen_keys: set[tuple[str, int]] = set()
 
+        def _add_unique(sec: dict[str, Any], l_idx: int, prior: float, reason: str) -> None:
+            key = (sec["id"], l_idx)
+            if key in seen_keys:
+                return
+            seen_keys.add(key)
+            _add_line(sec, l_idx, prior=prior, reason=reason)
+
+        _add_unique(cur_sec, cur_line, prior=0.04, reason="repeat_current")
+        _add_unique(cur_sec, cur_line + 1, prior=0.08, reason="next_line")
+        _add_unique(cur_sec, cur_line + 2, prior=0.04, reason="skip_line")
+        _add_unique(cur_sec, cur_line + 3, prior=0.03, reason="skip_line")
         if cur_line != 0:
-            _add_line(cur_sec, 0, prior=0.03, reason="repeat_section")
+            _add_unique(cur_sec, 0, prior=0.04, reason="repeat_section")
+        for l_idx in range(len(cur_sec["lines"])):
+            _add_unique(cur_sec, l_idx, prior=0.025, reason="same_section_line")
 
         at_end = cur_line >= max(0, len(cur_sec["lines"]) - 2)
         next_label = None
@@ -261,19 +279,33 @@ class ConstrainedSongAligner:
             if pos + 1 < len(arrangement):
                 next_label = arrangement[pos + 1]
 
+        # Remember the most recently sung chorus for this song (V1 -> C -> V2 -> C)
+        if str(cur_sec.get("section_type", "")).lower() == "chorus":
+            self._last_chorus_by_song[song["id"]] = cur_sec["id"]
+        last_chorus_id = self._last_chorus_by_song.get(song["id"])
+
         for idx, sec in enumerate(sections):
             if sec["id"] == cur_sec["id"]:
                 continue
-            if next_label and sec["label"] == next_label:
-                prior = 0.05 if at_end else 0.01
-                reason = "next_section"
-            elif idx == sec_idx + 1:
-                prior = 0.04 if at_end else 0.01
+            is_next = bool((next_label and sec["label"] == next_label) or idx == sec_idx + 1)
+            is_recent_chorus = bool(
+                last_chorus_id and sec["id"] == last_chorus_id and at_end
+            )
+            if is_recent_chorus:
+                base_prior = 0.08
+                line_prior = 0.045
+                reason = "repeat_chorus"
+            elif is_next:
+                base_prior = 0.07 if at_end else 0.04
+                line_prior = 0.035
                 reason = "next_section"
             else:
-                prior = 0.0
+                base_prior = 0.035
+                line_prior = 0.02
                 reason = "jump_section"
-            _add_line(sec, 0, prior=prior, reason=reason)
+            _add_unique(sec, 0, prior=base_prior, reason=reason)
+            for l_idx in range(1, len(sec["lines"])):
+                _add_unique(sec, l_idx, prior=line_prior, reason=reason)
 
         return candidates
 
@@ -294,6 +326,14 @@ class ConstrainedSongAligner:
             return {"action": "ignored", "reason": "empty_text"}
 
         voice_cmd = self._detect_voice_command(phrases)
+        if voice_cmd:
+            # Strict mode isolation:
+            # - Song mode ignores Bible chapter/verse voice commands
+            # - Bible mode ignores generic slide commands (only Bible navigation)
+            if session.mode == "song" and voice_cmd in ("next_chapter", "prev_chapter", "next_verse", "prev_verse"):
+                voice_cmd = None
+            elif session.mode == "bible" and voice_cmd in ("next_slide", "prev_slide"):
+                voice_cmd = None
         if voice_cmd:
             return self._execute_voice_command(session, voice_cmd, now_ms)
 
@@ -406,6 +446,10 @@ class ConstrainedSongAligner:
                 (len(normalize_key(p, collapse_spaces=True)) for p in phrases),
                 default=0,
             )
+            best_word_count = max(
+                (len(normalize_key(p).split()) for p in phrases),
+                default=0,
+            )
             playlist_hit_item = next(
                 (
                     m
@@ -421,28 +465,76 @@ class ConstrainedSongAligner:
             pl_score = playlist_hit_item["confidence"] if playlist_hit_item else 0.0
             cat_score = catalog_hit["confidence"] if catalog_hit else 0.0
 
-            if top.score < threshold:
-                min_cat_score = 0.62
-                min_pl_score = max(self.section_threshold, 0.5)
-                min_lead = 0.15
+            # Active-song stickiness: if the current song was just matched/sung
+            # (within the last 25 seconds), demand much stronger evidence before
+            # switching away to a different song in the catalog.
+            in_active_lock = bool(
+                session.active_song_id
+                and session.active_song_id == self._last_song_lock_id
+                and (now_ms - self._last_song_lock_ms) < 25000.0
+            )
+            active_matches = top.score >= threshold - 0.02
+
+            if in_active_lock:
+                min_cat_score = 0.90
+                min_pl_score = 0.86
+                min_lead = 0.28
+            elif active_matches:
+                # Current song is already matching — strongly prefer staying on it
+                min_cat_score = 0.90
+                min_pl_score = 0.86
+                min_lead = 0.26
             else:
                 min_cat_score = 0.78
-                min_pl_score = 0.78
-                min_lead = 0.16
+                min_pl_score = max(self.section_threshold, 0.56)
+                min_lead = 0.22
 
-            use_catalog = (
-                catalog_hit is not None
-                and best_norm_len >= 10
-                and cat_score >= min_cat_score
-                and cat_score - top.score >= min_lead
-                and (catalog_hit.get("is_playlist") or cat_score > pl_score + 0.05)
-            )
-            use_playlist = (
-                not use_catalog
-                and playlist_hit_item is not None
-                and pl_score >= min_pl_score
-                and pl_score - top.score >= min_lead
-            )
+            # Manual Lock: never auto-switch away from the active song while locked
+            if getattr(session, "auto_switch_locked", False) and not force:
+                use_catalog = False
+                use_playlist = False
+            else:
+                use_catalog = (
+                    catalog_hit is not None
+                    and best_norm_len >= 12
+                    and (best_word_count >= 3 or cat_score >= 0.90)
+                    and cat_score >= min_cat_score
+                    and cat_score - top.score >= min_lead
+                    and (catalog_hit.get("is_playlist") or cat_score > pl_score + 0.05)
+                )
+                use_playlist = (
+                    not use_catalog
+                    and playlist_hit_item is not None
+                    and pl_score >= min_pl_score
+                    and pl_score - top.score >= min_lead
+                )
+
+            # Two-chunk confirmation for automatic off-song switches (unless forced
+            # or very high exact confidence >= 0.94).
+            if (use_catalog or use_playlist) and not force:
+                cand_hit = catalog_hit if use_catalog else playlist_hit_item
+                cand_conf = cat_score if use_catalog else pl_score
+                if cand_hit is not None and cand_conf < 0.94:
+                    sw_key = ("song", str(cand_hit["song_id"]), str(cand_hit.get("section_id") or ""))
+                    if self._pending_switch_target == sw_key:
+                        self._pending_switch_count += 1
+                    else:
+                        self._pending_switch_target = sw_key
+                        self._pending_switch_count = 1
+                    if self._pending_switch_count < 2:
+                        session._bump()
+                        return {
+                            "action": "hold",
+                            "reason": "confirming_song_switch",
+                            "confidence": cand_conf,
+                            "target_song": cand_hit["song_id"],
+                        }
+                    self._pending_switch_target = None
+                    self._pending_switch_count = 0
+            elif not (use_catalog or use_playlist):
+                # Reset pending off-song vote on an intervening non-matching chunk
+                self._pending_switch_target = None
+                self._pending_switch_count = 0
 
             if use_catalog and catalog_hit is not None:
                 session.confidence = cat_score
@@ -476,6 +568,8 @@ class ConstrainedSongAligner:
                 session.repeat_line_only = False
                 session.display_state = "active"
                 self._last_advance_ms = now_ms
+                self._last_song_lock_ms = now_ms
+                self._last_song_lock_id = catalog_hit["song_id"]
                 self._pending_vote = None
                 self._pending_vote_count = 0
                 session._bump()
@@ -514,6 +608,8 @@ class ConstrainedSongAligner:
                 session.repeat_line_only = False
                 session.display_state = "active"
                 self._last_advance_ms = now_ms
+                self._last_song_lock_ms = now_ms
+                self._last_song_lock_id = playlist_hit_item["song_id"]
                 self._pending_vote = None
                 self._pending_vote_count = 0
                 session._bump()
@@ -1018,33 +1114,111 @@ class ConstrainedSongAligner:
         cur_book = active_b.get("book_number")
         cur_ch = active_b.get("chapter")
         cur_v = active_b.get("verse")
+        cur_tr = active_b.get("translation_code")
+
+        # Always include the active chapter's verses in the candidate pool so
+        # reading verse N -> N+1 -> N+2 stays locked onto the current chapter
+        # even if a phrase isn't in the global FTS top 120.
+        seen_vkeys: set[tuple[str, int, int, int]] = set()
+        merged_rows: list[Any] = []
+        if cur_book and cur_ch:
+            try:
+                if cur_tr:
+                    local_rows = session.conn.execute(
+                        """
+                        SELECT t.code AS translation_code, v.book_number, v.chapter, v.verse, v.normalized_key
+                        FROM bible_verses v
+                        JOIN bible_translations t ON t.id = v.translation_id
+                        WHERE t.code = ? AND v.book_number = ? AND v.chapter = ?
+                        ORDER BY v.verse ASC
+                        """,
+                        (cur_tr, cur_book, cur_ch),
+                    ).fetchall()
+                else:
+                    local_rows = session.conn.execute(
+                        """
+                        SELECT t.code AS translation_code, v.book_number, v.chapter, v.verse, v.normalized_key
+                        FROM bible_verses v
+                        JOIN bible_translations t ON t.id = v.translation_id
+                        WHERE v.book_number = ? AND v.chapter = ?
+                        ORDER BY v.verse ASC
+                        """,
+                        (cur_book, cur_ch),
+                    ).fetchall()
+                for lr in local_rows:
+                    vk = (lr["translation_code"], lr["book_number"], lr["chapter"], lr["verse"])
+                    if vk not in seen_vkeys:
+                        seen_vkeys.add(vk)
+                        merged_rows.append(lr)
+            except Exception:
+                pass
+        for r in rows:
+            vk = (r["translation_code"], r["book_number"], r["chapter"], r["verse"])
+            if vk not in seen_vkeys:
+                seen_vkeys.add(vk)
+                merged_rows.append(r)
 
         best: tuple[float, tuple[str, int, int, int]] | None = None
-        for r in rows:
+        best_is_local = False
+        for r in merged_rows:
+            is_local = bool(
+                cur_book and cur_ch and r["book_number"] == cur_book and r["chapter"] == cur_ch
+            )
             jaccard = ngram_similarity(norm_in, r["normalized_key"], n=3)
             contain = containment_similarity(r["normalized_key"], norm_in, n=3)
             w_edit = weighted_edit_similarity(norm_in, r["normalized_key"])
             strong_phrase = (
                 len(words) >= 4 and len(unique_words) >= 3 and contain >= 0.85
             )
-            if not strong_phrase and w_edit < 0.72 and (contain < 0.62 or jaccard < 0.25):
-                continue
+            if is_local:
+                if not strong_phrase and w_edit < 0.56 and (contain < 0.45 or jaccard < 0.16):
+                    continue
+            else:
+                if not strong_phrase and w_edit < 0.72 and (contain < 0.62 or jaccard < 0.25):
+                    continue
             score = max(contain * 0.65 + jaccard * 0.35, w_edit * 0.92)
             if strong_phrase:
                 score = max(score, contain * 0.78)
-            if cur_book and cur_ch and r["book_number"] == cur_book and r["chapter"] == cur_ch:
+            if is_local:
                 if cur_v and r["verse"] == cur_v + 1:
-                    score = min(1.0, score + 0.12)
+                    score = min(1.0, score + 0.16)
+                elif cur_v and r["verse"] in (cur_v + 2, cur_v + 3):
+                    score = min(1.0, score + 0.11)
                 else:
-                    score = min(1.0, score + 0.06)
+                    score = min(1.0, score + 0.08)
             if best is None or score > best[0]:
                 best = (
                     score,
                     (r["translation_code"], r["book_number"], r["chapter"], r["verse"]),
                 )
+                best_is_local = is_local
 
-        if best and best[0] >= 0.55:
+        min_accept = 0.48 if (best_is_local or not (cur_book and cur_ch)) else 0.72
+        if best and best[0] >= min_accept:
             tr_code, b_num, ch, vs = best[1]
+            # Manual Lock: never jump to a different chapter/book by verse text
+            if (
+                getattr(session, "auto_switch_locked", False)
+                and cur_book and cur_ch
+                and (b_num != cur_book or ch != cur_ch)
+            ):
+                return None
+            # Two-chunk confirmation for off-chapter Bible text jumps (below 0.92)
+            if (
+                cur_book and cur_ch
+                and (b_num != cur_book or ch != cur_ch)
+                and best[0] < 0.92
+            ):
+                bkey = ("bible", str(b_num), str(ch))
+                if self._pending_switch_target == bkey:
+                    self._pending_switch_count += 1
+                else:
+                    self._pending_switch_target = bkey
+                    self._pending_switch_count = 1
+                if self._pending_switch_count < 2:
+                    return None
+                self._pending_switch_target = None
+                self._pending_switch_count = 0
             return (tr_code, b_num, ch, vs, round(best[0], 4))
         return None
 
