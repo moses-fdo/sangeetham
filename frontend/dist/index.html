@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ta" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#101114" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Sangeetham — Real-time Tamil lyrics, transliteration, and scripture presentation sync." />
+    <meta property="og:title" content="Sangeetham — Tamil Lyrics &amp; Scripture Sync" />
+    <meta property="og:description" content="Real-time Tamil lyrics, Tanglish transliteration, and Bible verse projection for worship services." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/assets/brand/icon-512.png" />
+    <link rel="icon" href="/assets/brand/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/assets/brand/favicon-64.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/assets/brand/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>Sangeetham — Tamil Lyrics &amp; Scripture Sync</title>
+    <script>
+      (function () {
+        try {
+          var p = (location.pathname || "").toLowerCase();
+          if (p.indexOf("/display") === 0 || p.indexOf("/stage") === 0 || p.indexOf("/lower-third") === 0) {
+            document.documentElement.dataset.theme = "dark";
+            document.documentElement.classList.add("sg-is-display");
+            return;
+          }
+          var t = localStorage.getItem("sangeetham_theme_v1");
+          document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Sangeetham","applicationCategory":"MultimediaApplication","operatingSystem":"Windows, Web"}
+    </script>
+    <script type="module" crossorigin src="/assets/index-DezFW_8Z.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DQhVmCnw.css">
+    <link rel="stylesheet" href="/assets/roadmap-a11y.css" />
+    <link rel="stylesheet" href="/assets/theme-and-brand.css" />
+    <link rel="stylesheet" href="/assets/onboarding-wizard.css" />
+    <link rel="stylesheet" href="/assets/stage-media-controls.css" />
+    <script defer src="/assets/onboarding-wizard.js"></script>
+    <script defer src="/assets/stage-media-controls.js"></script>
+    <script defer src="/assets/window-controls.js"></script>
+  </head>
+  <body>
+    <a class="sangeetham-skip-link" href="#root">Skip to content</a>
+    <div id="sangeetham-live-region" class="sangeetham-sr-only" aria-live="polite" aria-atomic="true"></div>
+    <div id="root"></div>
+  </body>
+</html>

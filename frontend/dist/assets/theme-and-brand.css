@@ -1,0 +1,365 @@
+/* ============================================================================
+   Sangeetham — Deep Charcoal Black Matte Theme, Film Noise, Light Mode,
+   Brand Imagery, and Slide / Song / Background Smooth Transitions
+   ============================================================================ */
+
+/* 1. Signature Deep Charcoal Black Matte (Default Dark Mode) */
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-black: #0c0d10;
+  --bg-app: #101114;
+  --bg-panel: #15171c;
+  --bg-surface: #1c1f26;
+  --bg-elevated: #242832;
+  --bg-dock: rgba(21, 23, 28, 0.94);
+  --bg-input: rgba(11, 12, 15, 0.78);
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-focus: rgba(255, 255, 255, 0.42);
+  --text: rgba(245, 247, 250, 0.94);
+  --text-secondary: rgba(214, 220, 229, 0.68);
+  --text-tertiary: rgba(186, 194, 207, 0.5);
+  --text-muted: rgba(160, 170, 185, 0.4);
+  --accent: #4aa399;
+  --accent-hover: #5cb8ad;
+  --accent-soft: rgba(74, 163, 153, 0.15);
+  --accent-border: rgba(74, 163, 153, 0.42);
+  --accent-ink: #071211;
+  --rec: #e4675d;
+  --rec-soft: rgba(228, 103, 93, 0.16);
+}
+
+/* Override hardcoded dark backgrounds in compiled stylesheet */
+html[data-theme="dark"] .dw-shell,
+html[data-theme="dark"] body {
+  background: var(--bg-app) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="dark"] header.vs-menubar {
+  background: #121418 !important;
+  border-bottom-color: var(--border) !important;
+}
+
+html[data-theme="dark"] .dw-panel,
+html[data-theme="dark"] .rem-pair-card,
+html[data-theme="dark"] .rem-header,
+html[data-theme="dark"] .vss-dialog,
+html[data-theme="dark"] #sg-modal-card,
+html[data-theme="dark"] #sg-wiz-card {
+  background: var(--bg-panel) !important;
+}
+
+html[data-theme="dark"] .dw-output-wrap,
+html[data-theme="dark"] .dw-output-frame,
+html[data-theme="dark"] .op-preview-frame {
+  background: #0c0d10 !important;
+}
+
+/* 2. Very subtle film noise texture for velvety matte depth (UI only, never projector!) */
+html:not(.sg-is-display) body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9996;
+  pointer-events: none;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 180px 180px;
+}
+
+html[data-theme="light"]:not(.sg-is-display) body::after {
+  opacity: 0.02;
+}
+
+/* 3. Clean Editorial Light Mode */
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg-black: #0e1014;
+  --bg-app: #edf0f4;
+  --bg-panel: #f7f8fa;
+  --bg-surface: #ffffff;
+  --bg-elevated: #e5e9f0;
+  --bg-dock: rgba(247, 248, 250, 0.94);
+  --bg-input: rgba(15, 23, 42, 0.05);
+  --bg-hover: rgba(15, 23, 42, 0.05);
+  --bg-active: rgba(15, 23, 42, 0.09);
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --border-focus: rgba(44, 122, 114, 0.55);
+  --text: #141820;
+  --text-secondary: #475061;
+  --text-tertiary: #667085;
+  --text-muted: #848ea3;
+  --accent: #2c7a72;
+  --accent-hover: #21615a;
+  --accent-soft: rgba(44, 122, 114, 0.12);
+  --accent-border: rgba(44, 122, 114, 0.38);
+  --accent-ink: #ffffff;
+  --rec: #c93b32;
+  --rec-soft: rgba(201, 59, 50, 0.12);
+}
+
+html[data-theme="light"] body,
+html[data-theme="light"] .dw-shell,
+html[data-theme="light"] .rem-shell,
+html[data-theme="light"] .rem-pair {
+  background: var(--bg-app) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] header.vs-menubar {
+  background: #ffffff !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] header.vs-menubar button,
+html[data-theme="light"] .vs-win-title,
+html[data-theme="light"] .vs-brand-mini {
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .dw-panel,
+html[data-theme="light"] .rem-header,
+html[data-theme="light"] .rem-pair-card,
+html[data-theme="light"] .vss-dialog,
+html[data-theme="light"] .vss-tree,
+html[data-theme="light"] .vss-header,
+html[data-theme="light"] .vs-dropdown,
+html[data-theme="light"] #sg-modal-card,
+html[data-theme="light"] #sg-wiz-card {
+  background: var(--bg-panel) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme="light"] .dw-panel-head,
+html[data-theme="light"] .vss-row {
+  border-color: var(--border) !important;
+}
+
+html[data-theme="light"] .dw-output-wrap {
+  background: #e2e6ec !important;
+}
+
+/* Crisp readable active slide card & LIVE pill in Light Mode */
+html[data-theme="light"] .app-slide-card.is-live {
+  background: #e6f3f1 !important;
+  border-color: var(--accent) !important;
+  color: #141820 !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+}
+
+html[data-theme="light"] .app-slide-card.is-live .app-slide-meta,
+html[data-theme="light"] .app-slide-card.is-live * {
+  color: #141820 !important;
+}
+
+html[data-theme="light"] .app-slide-card.is-live .ws-badge-accent,
+html[data-theme="light"] .app-slide-card.is-live .ws-badge {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .dw-output-frame [class*="live"],
+html[data-theme="light"] .dw-output-frame [class*="badge"],
+html[data-theme="light"] .dw-output-frame [class*="pill"] {
+  background: rgba(12, 13, 16, 0.72) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .ws-btn,
+html[data-theme="light"] .sg-wiz-btn,
+html[data-theme="light"] .sg-wiz-chip,
+html[data-theme="light"] .sg-wiz-input,
+html[data-theme="light"] .sg-wiz-select,
+html[data-theme="light"] .sg-modal-cancel {
+  background: #ffffff !important;
+  border-color: var(--border-strong) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .ws-btn-primary,
+html[data-theme="light"] .sg-wiz-btn-primary,
+html[data-theme="light"] .sg-modal-ok {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .sg-win-btn {
+  color: #334155 !important;
+}
+
+html[data-theme="light"] .sg-win-btn:hover {
+  background: rgba(15, 23, 42, 0.08) !important;
+  color: #0f172a !important;
+}
+
+html[data-theme="light"] .sg-close-btn:hover {
+  background: #e11d48 !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] #sg-wiz-title,
+html[data-theme="light"] .sg-wiz-title,
+html[data-theme="light"] .sg-wiz-brand-title,
+html[data-theme="light"] #sg-modal-title,
+html[data-theme="light"] .sg-wiz-sum-v,
+html[data-theme="light"] .sg-wiz-toggle-text {
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .sg-wiz-sub,
+html[data-theme="light"] .sg-wiz-label,
+html[data-theme="light"] .sg-wiz-hint,
+html[data-theme="light"] .sg-wiz-sum-k,
+html[data-theme="light"] .sg-wiz-step-meta,
+html[data-theme="light"] .sg-modal-body {
+  color: var(--text-secondary) !important;
+}
+
+html[data-theme="light"] .sg-wiz-sum-item,
+html[data-theme="light"] .sg-wiz-toggle {
+  background: rgba(15, 23, 42, 0.03) !important;
+  border-color: var(--border) !important;
+}
+
+html[data-theme="light"] .sg-church-tag {
+  background: rgba(44, 122, 114, 0.12) !important;
+  border-color: rgba(44, 122, 114, 0.35) !important;
+  color: #1f5c56 !important;
+}
+
+/* Always keep the live projector output canvas text crisp white/custom over dark video */
+.display-canvas,
+.display-canvas * {
+  --text: #ffffff;
+}
+
+/* 4. Real Sangeetham Brand Wave Logo Mark */
+.sg-brand-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.sg-modal-badge-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* 5. Smooth Slide, Song, and Background Crossfade Transitions */
+@keyframes sgSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sgSongIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.955);
+    filter: blur(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes sgBgFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.display-canvas.sg-trans-slide > *:not(video):not(.sg-bg-stage):not([aria-hidden="true"]) {
+  animation: sgSlideIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.display-canvas.sg-trans-song > *:not(video):not(.sg-bg-stage):not([aria-hidden="true"]) {
+  animation: sgSongIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Persistent dual-layer A/B preloaded background stage (GPU-composited only) */
+.sg-bg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
+  opacity: 1;
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  contain: strict;
+}
+
+.sg-bg-stage.is-hidden {
+  opacity: 0;
+}
+
+.sg-bg-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.035);
+  transform-origin: center center;
+  will-change: opacity, transform;
+  backface-visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 1200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 1600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sg-bg-layer.is-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Hide React's raw unbuffered <video> once our dual-layer stage owns decoding */
+.display-canvas.sg-has-bg-stage > video {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Suppress raw canvas background-image pop when stage renders the photo smoothly */
+.display-canvas.sg-has-bg-stage.sg-stage-has-photo {
+  background-image: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .display-canvas.sg-trans-slide > *,
+  .display-canvas.sg-trans-song > * {
+    animation: none !important;
+  }
+  .sg-bg-stage,
+  .sg-bg-layer {
+    transition: none !important;
+    transform: none !important;
+  }
+}

@@ -2462,6 +2462,14 @@ async def serve_manifest() -> FileResponse:
     return FileResponse(str(path))
 
 
+@app.get("/favicon.ico")
+async def serve_favicon() -> FileResponse:
+    path = FRONTEND_DIST / "assets" / "brand" / "favicon.ico"
+    if not path.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(str(path), media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
+
+
 # Named SPA routes the launcher opens
 @app.get("/operator")
 @app.get("/operator/{path:path}")

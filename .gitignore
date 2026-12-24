@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
 
 # Python
 .venv/
@@ -14,18 +16,25 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
-# Node / Frontend
+# Node & build output
 node_modules/
-dist/
-frontend/dist/
+/dist/
 .vite/
 *.local
+*.tsbuildinfo
 
-# Rust / Tauri build artifacts & binaries
+# NOTE: frontend/dist/ is intentionally tracked because it currently holds
+# the shipping Sangeetham web app assets, brand icons, Setup Wizard,
+# theme/a11y stylesheets, and Broadcast Control Deck.
+
+# Rust / Tauri / PyInstaller build artifacts & binaries
 src-tauri/target/
 src-tauri/binaries/
 src-tauri/gen/
+*.spec
 *.exe
 *.msi
 *.dll
@@ -33,28 +42,39 @@ src-tauri/gen/
 *.dmg
 *.AppImage
 
-# Local databases & runtime data
+# Local databases, backups & runtime data
 backend/data/
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+*.bak
 
 # Large media, exports, fonts & reference PDFs
-backgrounds/
+# Keep tiny starter WebP photos tracked; ignore large stock videos.
+backgrounds/*
+!backgrounds/photos/
 exports/
 Tamil Font pack/
 docs/*.pdf
 
-# Logs
+# Logs & temporary files
 *.log
+*.tmp
+*.swp
+*.swo
+*~
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# OS / Editor / Tooling
+# OS / Editor / Local tooling
 .DS_Store
 Thumbs.db
 desktop.ini
 .vscode/
 .idea/
 .kiro/
+.planning/

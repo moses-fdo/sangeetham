@@ -3,6 +3,14 @@
   "identifier": "default",
   "description": "Default capabilities for Sangeetham desktop shell",
   "windows": ["main", "display"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8000/*",
+      "http://localhost:8000/*",
+      "http://127.0.0.1:8000",
+      "http://localhost:8000"
+    ]
+  },
   "permissions": [
     "core:default",
     "core:window:allow-minimize",
@@ -11,6 +19,7 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "shell:allow-spawn"
   ]

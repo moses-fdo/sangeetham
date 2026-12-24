@@ -1,0 +1,834 @@
+/* ============================================================================
+   Sangeetham — Tactile Broadcast Control Deck
+   Inspired by hardware switchers (ATEM Mini / OP-1 / Stream Deck) in deep
+   matte charcoal (Dark) and precision anodized silver-white (Light).
+   Four distinct silhouettes in a 288×411px panel — zero repetitive form rows.
+   ============================================================================ */
+
+/* Hide React's duplicate native Live/Blank/Logo/QR row (handled by Program Bus) */
+[data-tour="panel-controls"] .dw-ctrl-clean .dw-ctrl-section > .ws-seg:first-child {
+  display: none !important;
+}
+
+/* Main 4-Zone Deck Grid (zero scrolling on desktop) */
+[data-tour="panel-controls"] .dw-ctrl-clean {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-template-rows: 102px 68px 118px 50px !important;
+  gap: 8px !important;
+  padding: 10px !important;
+  align-content: start !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 1 — Asymmetric Hero Slide Paddle (Prev | Giant NEXT)
+   -------------------------------------------------------------------------- */
+[data-tour="panel-controls"] .dw-ctrl-step {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: 68px minmax(0, 1fr) !important;
+  gap: 8px !important;
+  height: 100% !important;
+  position: relative;
+}
+
+[data-tour="panel-controls"] .dw-ctrl-step::after {
+  content: attr(data-slide-pos);
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(5, 18, 16, 0.72);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="light"] [data-tour="panel-controls"] .dw-ctrl-step::after {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+[data-tour="panel-controls"] .dw-ctrl-step:not([data-slide-pos])::after,
+[data-tour="panel-controls"] .dw-ctrl-step[data-slide-pos=""]::after {
+  display: none;
+}
+
+[data-tour="panel-controls"] .dw-step-btn {
+  height: 100% !important;
+  border-radius: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em !important;
+  transition: transform 90ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease, box-shadow 140ms ease, border-color 140ms ease !important;
+}
+
+[data-tour="panel-controls"] .dw-step-btn:active {
+  transform: scale(0.968) translateY(1px) !important;
+}
+
+/* Quiet recessed matte Prev pad */
+[data-tour="panel-controls"] .dw-step-btn:not(.ws-btn-primary) {
+  background: linear-gradient(180deg, #1d2027 0%, #16181e 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+  color: var(--text-secondary) !important;
+}
+
+[data-tour="panel-controls"] .dw-step-btn:not(.ws-btn-primary):hover {
+  color: var(--text) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  background: linear-gradient(180deg, #242832 0%, #1b1e25 100%) !important;
+}
+
+html[data-theme="light"] [data-tour="panel-controls"] .dw-step-btn:not(.ws-btn-primary) {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4f8 100%) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(15, 23, 42, 0.08) !important;
+  color: var(--text-secondary) !important;
+}
+
+/* Dominant tactile satin-teal NEXT hero pad */
+[data-tour="panel-controls"] .dw-step-btn.ws-btn-primary {
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  padding: 15px 16px !important;
+  flex-direction: row !important;
+  background: linear-gradient(155deg, #5cc2b6 0%, #3d9288 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 6px 18px rgba(74, 163, 153, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.38) !important;
+  color: #061513 !important;
+  font-size: 24px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1 !important;
+}
+
+[data-tour="panel-controls"] .dw-step-btn.ws-btn-primary:hover {
+  background: linear-gradient(155deg, #69cec2 0%, #44a196 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    0 8px 22px rgba(74, 163, 153, 0.36),
+    0 2px 6px rgba(0, 0, 0, 0.4) !important;
+}
+
+[data-tour="panel-controls"] .dw-step-btn.ws-btn-primary svg {
+  width: 24px !important;
+  height: 24px !important;
+  margin-left: 0 !important;
+  stroke-width: 2.6 !important;
+}
+
+html[data-theme="light"] [data-tour="panel-controls"] .dw-step-btn.ws-btn-primary {
+  background: linear-gradient(155deg, #328d83 0%, #22665f 100%) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 6px 16px rgba(44, 122, 114, 0.3) !important;
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 2 — 4-Key Tactile Program Bus (ATEM / Stream Deck style)
+   -------------------------------------------------------------------------- */
+#sg-program-bus {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  height: 100%;
+}
+
+.sg-bus-key {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #1d2027 0%, #16181e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 5px rgba(0, 0, 0, 0.32);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  padding: 6px 2px 4px;
+  transition: transform 90ms ease, background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.sg-bus-key::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 2.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 180ms ease, box-shadow 180ms ease, width 180ms ease;
+}
+
+.sg-bus-key svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 5px;
+  opacity: 0.78;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.sg-bus-key:hover {
+  background: linear-gradient(180deg, #252933 0%, #1b1e25 100%);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text);
+}
+
+.sg-bus-key:hover svg {
+  opacity: 1;
+}
+
+.sg-bus-key:active {
+  transform: scale(0.95);
+}
+
+/* Active LED states — unmistakable in a dark sanctuary booth */
+.sg-bus-key.is-active {
+  background: linear-gradient(180deg, #13161b 0%, #181c22 100%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(74, 163, 153, 0.45);
+  border-color: rgba(74, 163, 153, 0.5);
+  color: #f3f7f6;
+}
+
+.sg-bus-key.is-active svg {
+  opacity: 1;
+  color: var(--accent-hover);
+}
+
+.sg-bus-key.is-active::before {
+  width: 22px;
+  background: #5eead4;
+  box-shadow: 0 0 10px rgba(94, 234, 212, 0.85);
+}
+
+/* Distinct amber LED for Logo, coral LED for Blank blackout warning */
+.sg-bus-key[data-bus="logo"].is-active {
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.42);
+  border-color: rgba(251, 191, 36, 0.48);
+}
+.sg-bus-key[data-bus="logo"].is-active svg { color: #fbbf24; }
+.sg-bus-key[data-bus="logo"].is-active::before {
+  background: #fbbf24;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+}
+
+.sg-bus-key[data-bus="blank"].is-active {
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(244, 114, 102, 0.48);
+  border-color: rgba(244, 114, 102, 0.52);
+}
+.sg-bus-key[data-bus="blank"].is-active svg { color: #f87171; }
+.sg-bus-key[data-bus="blank"].is-active::before {
+  background: #f87171;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.85);
+}
+
+html[data-theme="light"] .sg-bus-key {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f4f8 100%);
+  border-color: rgba(15, 23, 42, 0.13);
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 4px rgba(15, 23, 42, 0.06);
+  color: var(--text-secondary);
+}
+
+html[data-theme="light"] .sg-bus-key::before {
+  background: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .sg-bus-key.is-active {
+  background: #e9f4f2;
+  color: #111827;
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(44, 122, 114, 0.45);
+  border-color: rgba(44, 122, 114, 0.5);
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 3 — Split Instrument Modules (Voice Cue Tile | Live Backdrop Card)
+   -------------------------------------------------------------------------- */
+
+/* Left tile backdrop behind React's native Record + Tracking nodes */
+#sg-voice-tile-bg {
+  grid-row: 3;
+  grid-column: 1;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #1b1e25 0%, #14161c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 6px rgba(0, 0, 0, 0.3);
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#sg-voice-tile-bg::before {
+  content: "VOICE";
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+html[data-theme="light"] #sg-voice-tile-bg {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f6f9 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 5px rgba(15, 23, 42, 0.06);
+}
+
+/* Native Record + TA sits in upper half of Voice Cue tile */
+[data-tour="panel-controls"] .dw-ctrl-rec-row {
+  grid-row: 3;
+  grid-column: 1;
+  align-self: start;
+  z-index: 2;
+  padding: 25px 8px 0 8px !important;
+  gap: 5px !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 34px !important;
+  margin: 0 !important;
+}
+
+[data-tour="panel-controls"] .dw-rec-fill {
+  height: 44px !important;
+  border-radius: 9px !important;
+  padding: 0 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  background: rgba(10, 12, 16, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+html[data-theme="light"] [data-tour="panel-controls"] .dw-rec-fill {
+  background: #edf1f6 !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: var(--text) !important;
+}
+
+[data-tour="panel-controls"] .dw-lang-chip {
+  height: 44px !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.02em !important;
+}
+
+/* Native Auto/Semi/Manual sits cleanly in lower edge of Voice Cue tile */
+[data-tour="panel-controls"] .dw-ctrl-clean > .dw-ctrl-section {
+  grid-row: 3;
+  grid-column: 1;
+  align-self: end;
+  z-index: 2;
+  padding: 0 8px 8px 8px !important;
+  margin: 0 !important;
+  border: none !important;
+}
+
+[data-tour="panel-controls"] .dw-ctrl-clean > .dw-ctrl-section .ws-seg {
+  background: rgba(0, 0, 0, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  border-radius: 8px !important;
+  padding: 2px !important;
+}
+
+html[data-theme="light"] [data-tour="panel-controls"] .dw-ctrl-clean > .dw-ctrl-section .ws-seg {
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
+}
+
+[data-tour="panel-controls"] .dw-ctrl-clean > .dw-ctrl-section .ws-seg-btn {
+  font-size: 9.5px !important;
+  padding: 4px 2px !important;
+  min-height: 24px !important;
+  border-radius: 6px !important;
+  letter-spacing: -0.01em !important;
+}
+
+/* Right tile — Live Miniature Backdrop Preview Card */
+#sg-bg-card {
+  grid-row: 3;
+  grid-column: 2;
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: radial-gradient(circle at 30% 25%, #233035 0%, #12141a 75%);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+#sg-bg-card .sg-bg-card-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  opacity: 0.9;
+  transition: opacity 320ms ease;
+  pointer-events: none;
+}
+
+#sg-bg-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(8, 10, 14, 0.56) 0%, rgba(8, 10, 14, 0.08) 42%, rgba(8, 10, 14, 0.78) 100%);
+  pointer-events: none;
+}
+
+.sg-bg-card-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sg-bg-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+.sg-kind-pill {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  background: rgba(10, 12, 16, 0.62);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.sg-kind-pill:hover {
+  background: rgba(74, 163, 153, 0.55);
+  border-color: rgba(94, 234, 212, 0.75);
+}
+
+.sg-bg-card-bar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+}
+
+.sg-glass-btn {
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(12, 14, 19, 0.62);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 80ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.sg-glass-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.sg-glass-btn:active {
+  transform: scale(0.92);
+}
+
+/* --------------------------------------------------------------------------
+   ZONE 4 — Tactile Instrument Dock (5 live one-tap micro-controls)
+   -------------------------------------------------------------------------- */
+#sg-dock {
+  grid-row: 4;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr 0.78fr 0.88fr 0.74fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(9, 10, 14, 0.65);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.42);
+  height: 100%;
+  align-items: stretch;
+}
+
+html[data-theme="light"] #sg-dock {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.1);
+  box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.sg-dock-btn {
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 80ms ease;
+}
+
+.sg-dock-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+html[data-theme="light"] .sg-dock-btn:hover {
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text);
+}
+
+.sg-dock-btn:active {
+  transform: scale(0.94);
+}
+
+.sg-dock-btn.is-open {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+}
+
+.sg-dock-sub {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  line-height: 1;
+}
+
+.sg-dock-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme="light"] .sg-dock-dot {
+  border-color: rgba(15, 23, 42, 0.28);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
+}
+
+.sg-dock-dot.is-auto {
+  background: conic-gradient(#ffffff, #ffd166, #7dd3fc, #6ee7b7, #fda4af, #ffffff);
+}
+
+.sg-dock-thumb {
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.sg-dock-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* --------------------------------------------------------------------------
+   Focused Micro-Popovers (open directly above the clicked Dock button)
+   -------------------------------------------------------------------------- */
+.sg-micro-pop {
+  position: fixed;
+  width: 268px;
+  z-index: 9600;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-panel);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.32);
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: sgMicroIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-theme="light"] .sg-micro-pop {
+  background: #ffffff;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+@keyframes sgMicroIn {
+  0% { opacity: 0; transform: translateY(6px) scale(0.97); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sg-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sg-pop-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.sg-pop-val {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent-hover);
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-track {
+  display: grid;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.sg-track-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.sg-track-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-track-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.sg-seg-btn {
+  min-height: 29px;
+  padding: 0 3px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sg-seg-btn:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.sg-seg-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+}
+
+.sg-btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sg-btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-focus);
+}
+
+.sg-btn.is-danger:hover {
+  background: var(--rec-soft);
+  border-color: var(--rec);
+  color: var(--rec);
+}
+
+.sg-slider {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 4px 0 2px;
+}
+
+.sg-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sg-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  cursor: pointer;
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.sg-swatch:hover { transform: scale(1.12); }
+
+.sg-swatch.is-active {
+  border-color: var(--accent-hover);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.sg-picker {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.sg-auto-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 99px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sg-auto-chip.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+}
+
+.sg-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sg-logo-thumb {
+  width: 42px;
+  height: 32px;
+  border-radius: 7px;
+  background: var(--bg-black);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sg-logo-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.sg-pop-div {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
+}
+
+.sg-status-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 9700;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-hover);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  animation: sgMicroIn 140ms ease both;
+}
+
+.sg-status-toast.is-err {
+  border-color: var(--rec);
+  color: var(--rec);
+}
+
+/* Mobile touch refinement */
+@media (pointer: coarse), (max-width: 768px) {
+  [data-tour="panel-controls"] .dw-ctrl-clean {
+    grid-template-rows: 96px 72px 124px 56px !important;
+  }
+  .sg-dock-btn {
+    min-height: 44px;
+  }
+  .sg-glass-btn {
+    height: 32px;
+  }
+  .sg-seg-btn,
+  .sg-btn {
+    min-height: 38px;
+  }
+}

@@ -1,0 +1,385 @@
+/* Sangeetham roadmap accessibility & touch-target patch */
+:focus-visible {
+  outline: 2px solid #ffb400;
+  outline-offset: 2px;
+}
+
+.sangeetham-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 12px;
+  z-index: 99999;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #ffb400;
+  color: #111111;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+
+.sangeetham-skip-link:focus {
+  top: 12px;
+}
+
+.sangeetham-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  button,
+  [role="button"],
+  [role="tab"],
+  a,
+  select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Native-feeling mobile behavior: no tap flash, no iOS input zoom */
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Safe-area support for notched phones on /remote */
+  .rem-shell {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .rem-header {
+    padding-top: max(10px, env(safe-area-inset-top)) !important;
+    padding-left: max(12px, env(safe-area-inset-left)) !important;
+    padding-right: max(12px, env(safe-area-inset-right)) !important;
+  }
+
+  .rem-pair {
+    min-height: 100dvh !important;
+    padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) !important;
+  }
+
+  /* Fix /operator mobile layout: full-width stacked panels instead of broken 70% column */
+  .dw-shell {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  .dw-grid {
+    flex-direction: column !important;
+    overflow-y: visible !important;
+    overflow-x: hidden !important;
+    padding: 8px !important;
+    gap: 10px !important;
+  }
+
+  .dw-grid > *,
+  .dw-col-left,
+  .dw-col-center,
+  .dw-col-right,
+  .dw-slot {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    flex: none !important;
+  }
+
+  .dw-splitter-v,
+  .dw-splitter-h {
+    display: none !important;
+  }
+
+  .dw-panel {
+    width: 100% !important;
+    min-height: 180px !important;
+    max-height: 440px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Hide desktop keyboard shortcut badges on touch/phone screens */
+  kbd,
+  .ws-kbd,
+  .app-search-kbd,
+  .vs-menu-kbd {
+    display: none !important;
+  }
+
+  /* Clean scrollable single-row mobile header — zero overlapping menus */
+  header.vs-menubar {
+    height: auto !important;
+    min-height: 48px !important;
+    padding: max(6px, env(safe-area-inset-top)) 10px 6px !important;
+    padding-right: 10px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    white-space: nowrap !important;
+    gap: 8px !important;
+    justify-content: flex-start !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  header.vs-menubar::-webkit-scrollbar {
+    display: none;
+  }
+
+  header.vs-menubar .vs-menu-left,
+  header.vs-menubar .vs-menu-right {
+    flex-shrink: 0 !important;
+    gap: 4px !important;
+    width: auto !important;
+  }
+
+  header.vs-menubar .vs-win-title {
+    display: none !important;
+  }
+
+  header.vs-menubar button {
+    min-width: auto !important;
+    min-height: 36px !important;
+    padding: 0 10px !important;
+    font-size: 13px !important;
+  }
+
+  /* Remove old floating pill rule — no utility buttons float on mobile web header anymore */
+}
+
+/* Reserve clean room on the right ONLY in frameless Tauri desktop app for — □ × */
+body.sg-has-tauri-controls header.vs-menubar {
+  padding-right: 112px !important;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+body.sg-has-tauri-controls header.vs-menubar button,
+body.sg-has-tauri-controls header.vs-menubar a,
+body.sg-has-tauri-controls header.vs-menubar input,
+body.sg-has-tauri-controls header.vs-menubar .vs-menu-wrap {
+  -webkit-app-region: no-drag;
+}
+
+body.sg-has-web-controls header.vs-menubar {
+  padding-right: 10px !important;
+}
+
+/* App & Maintenance actions inside Settings sidebar */
+#sg-settings-actions {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sg-settings-action {
+  color: #d4d4d8;
+}
+
+.sg-settings-action:hover {
+  background: rgba(45, 160, 148, 0.14);
+  color: #5eead4;
+}
+
+.sg-settings-action.is-danger:hover {
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+}
+
+header.vs-menubar .vs-menu-right {
+  position: relative;
+  z-index: 9999;
+}
+
+/* Frameless window drag strip across empty center area of the 32px menu bar */
+#sangeetham-drag-strip {
+  position: fixed;
+  top: 0;
+  left: 340px;
+  right: 420px;
+  height: 32px;
+  z-index: 9997;
+  cursor: move;
+  -webkit-app-region: drag;
+}
+
+/* Subtle church name tag shown NEXT TO (never replacing) the Sangeetham brand */
+.sg-church-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(45, 160, 148, 0.16);
+  border: 1px solid rgba(45, 160, 148, 0.35);
+  color: #5eead4;
+  font-size: 11px;
+  font-weight: 500;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Native-looking integrated top-right window + action controls */
+#sangeetham-win-controls {
+  position: fixed;
+  top: 2px;
+  right: 4px;
+  height: 28px;
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: transparent;
+  padding: 0 2px;
+  -webkit-app-region: no-drag;
+}
+
+.sg-win-btn {
+  width: 30px;
+  height: 26px;
+  min-width: 30px;
+  min-height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #d4d4d8;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.sg-win-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.sg-action-btn:hover {
+  background: rgba(45, 160, 148, 0.25);
+  color: #5eead4;
+}
+
+.sg-close-btn:hover {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+/* Sleek in-app Sangeetham modal (replaces ugly native browser alert/confirm) */
+#sg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(18, 20, 24, 0.72);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+#sg-modal-card {
+  width: 100%;
+  max-width: 420px;
+  background: #22252b;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 64px rgba(10, 12, 16, 0.55);
+  color: #f4f4f5;
+  font-family: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif;
+}
+
+.sg-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.sg-modal-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: #2da094;
+  color: #0b1211;
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#sg-modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.sg-modal-body {
+  margin: 0 0 18px 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #d4d4d8;
+  white-space: pre-line;
+}
+
+.sg-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sg-modal-btn {
+  min-height: 34px;
+  min-width: auto;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.sg-modal-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e4e4e7;
+}
+
+.sg-modal-cancel:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.sg-modal-ok {
+  background: #2da094;
+  color: #0b1211;
+}
+
+.sg-modal-ok:hover {
+  background: #3ab9ac;
+}
