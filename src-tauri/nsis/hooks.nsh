@@ -2,7 +2,19 @@
 ; Ensures running backend/app processes are stopped before uninstall
 ; and offers an optional prompt to remove local songs, playlists, and settings.
 
+!macro NSIS_HOOK_POSTINSTALL
+  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Sangeetham Remote Control"'
+  Pop $0
+  Pop $1
+  nsExec::ExecToStack 'netsh advfirewall firewall add rule name="Sangeetham Remote Control" dir=in action=allow program="$INSTDIR\sangeetham-backend.exe" enable=yes profile=private,domain protocol=TCP localport=8000'
+  Pop $0
+  Pop $1
+!macroend
+
 !macro NSIS_HOOK_PREUNINSTALL
+  nsExec::ExecToStack 'netsh advfirewall firewall delete rule name="Sangeetham Remote Control"'
+  Pop $0
+  Pop $1
   nsExec::ExecToStack 'taskkill /IM "Sangeetham.exe" /F /T'
   Pop $0
   Pop $1

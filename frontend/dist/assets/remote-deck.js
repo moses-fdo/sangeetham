@@ -55,6 +55,24 @@
     return n;
   }
 
+  let toastEl = null;
+
+  function showToast(msg, isErr) {
+    if (toastEl) { toastEl.remove(); toastEl = null; }
+    if (!msg) return;
+    const t = makeEl("div", "", msg);
+    t.style.cssText =
+      "position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:9800;" +
+      "padding:8px 14px;border-radius:10px;font-size:12px;font-weight:700;white-space:nowrap;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,0.45);" +
+      (isErr
+        ? "background:#7f1d1d;color:#fecaca;border:1px solid #ef4444;"
+        : "background:#115e59;color:#ccfbf1;border:1px solid #5eead4;");
+    document.body.appendChild(t);
+    toastEl = t;
+    setTimeout(() => { if (toastEl === t) { t.remove(); toastEl = null; } }, 2800);
+  }
+
   async function sendCmd(command, payload) {
     const code = sessionCode || getSessionCode();
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -62,12 +80,22 @@
       return;
     }
     try {
-      await fetch("/api/v1/command", {
+      const res = await fetch("/api/v1/command", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Session-Code": code },
         body: JSON.stringify({ role: "remote", code, command, payload: payload || {} }),
       });
-    } catch {}
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 403 && d.detail === "invalid_pairing_code") {
+          showToast("Pairing code expired — re-scan the QR code", true);
+        } else {
+          showToast(d.detail || "Command failed", true);
+        }
+      }
+    } catch {
+      showToast("Cannot reach Sangeetham on Wi-Fi", true);
+    }
   }
 
   async function loadInitial() {
@@ -112,12 +140,32 @@
         if (msg && msg.type === "state_snapshot") {
           state = msg;
           render();
+        } else if (msg && msg.type === "ack" && msg.ok === false) {
+          showToast(msg.error || "Command rejected", true);
         }
       } catch {}
     };
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       wsOnline = false;
       renderHeader();
+      if (ev && ev.code === 4001) {
+        showToast("Pairing code expired — re-scan the QR code", true);
+        try { sessionStorage.removeItem("sangeetham_remote_code"); } catch {}
+        // Refresh code from server state in case the session rotated
+        fetch("/api/v1/state")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            const fresh = d && d.pairing && d.pairing.session_code;
+            if (fresh && fresh.toUpperCase() !== sessionCode) {
+              sessionCode = fresh.toUpperCase();
+              setTimeout(connectWs, 600);
+            } else {
+              setTimeout(connectWs, 3500);
+            }
+          })
+          .catch(() => setTimeout(connectWs, 3500));
+        return;
+      }
       setTimeout(connectWs, 2200);
     };
   }
