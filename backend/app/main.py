@@ -53,6 +53,9 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://github.com/moses-fdo/sangeetham/",
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
+DEFAULT_CATALOG_URL = (
+    "https://github.com/moses-fdo/sangeetham/releases/download/v0.3.1/songs_catalog_clean.json"
+)
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
 
@@ -573,13 +576,14 @@ async def get_song_catalog_status() -> JSONResponse:
 
     conn = _get_conn()
     cnt = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
+    local_clean = PROJECT_ROOT / "exports" / "songs_catalog_clean.json"
     local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
     return JSONResponse(
         {
             "ok": True,
             "song_count": cnt,
-            "catalog_url": os.environ.get("SANGEETHAM_CATALOG_URL", ""),
-            "local_catalog_available": local_catalog.exists(),
+            "catalog_url": os.environ.get("SANGEETHAM_CATALOG_URL") or DEFAULT_CATALOG_URL,
+            "local_catalog_available": local_clean.exists() or local_catalog.exists(),
         }
     )
 
@@ -593,12 +597,19 @@ async def download_song_catalog(request: Request) -> JSONResponse:
 
     raw_body = await request.body()
     body = json.loads(raw_body) if raw_body else {}
-    catalog_url = str(
-        body.get("url")
-        or os.environ.get("SANGEETHAM_CATALOG_URL", "")
-    ).strip()
+    explicit_url = str(body.get("url") or os.environ.get("SANGEETHAM_CATALOG_URL", "")).strip()
+    local_clean = PROJECT_ROOT / "exports" / "songs_catalog_clean.json"
+    local_merged = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
+    local_catalog = local_clean if local_clean.exists() else local_merged
 
     songs_data: list[dict[str, Any]] | None = None
+    if explicit_url:
+        catalog_url = explicit_url
+    elif local_catalog.exists():
+        catalog_url = ""
+    else:
+        catalog_url = DEFAULT_CATALOG_URL
+
     if catalog_url:
         if not catalog_url.startswith(ALLOWED_CATALOG_PREFIXES):
             raise HTTPException(
@@ -622,12 +633,6 @@ async def download_song_catalog(request: Request) -> JSONResponse:
         except Exception:
             raise HTTPException(status_code=502, detail="catalog_download_failed")
     else:
-        local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
-        if not local_catalog.exists():
-            raise HTTPException(
-                status_code=404,
-                detail="no_catalog_url_configured",
-            )
         songs_data = json.loads(local_catalog.read_text(encoding="utf-8"))
 
     if not isinstance(songs_data, list):
