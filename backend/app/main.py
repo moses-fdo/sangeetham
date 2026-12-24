@@ -54,7 +54,7 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
 DEFAULT_CATALOG_URL = (
-    "https://github.com/moses-fdo/sangeetham/releases/download/v0.3.1/songs_catalog_clean.json"
+    "https://github.com/moses-fdo/sangeetham/releases/download/v0.3.1/songs_catalog.json"
 )
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
@@ -576,7 +576,7 @@ async def get_song_catalog_status() -> JSONResponse:
 
     conn = _get_conn()
     cnt = int(conn.execute("SELECT COUNT(*) FROM songs").fetchone()[0])
-    local_clean = PROJECT_ROOT / "exports" / "songs_catalog_clean.json"
+    local_clean = PROJECT_ROOT / "exports" / "songs_catalog.json"
     local_catalog = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
     return JSONResponse(
         {
@@ -598,7 +598,7 @@ async def download_song_catalog(request: Request) -> JSONResponse:
     raw_body = await request.body()
     body = json.loads(raw_body) if raw_body else {}
     explicit_url = str(body.get("url") or os.environ.get("SANGEETHAM_CATALOG_URL", "")).strip()
-    local_clean = PROJECT_ROOT / "exports" / "songs_catalog_clean.json"
+    local_clean = PROJECT_ROOT / "exports" / "songs_catalog.json"
     local_merged = PROJECT_ROOT / "exports" / "songs_catalog_merged.json"
     local_catalog = local_clean if local_clean.exists() else local_merged
 
