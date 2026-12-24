@@ -74,6 +74,9 @@ class SessionManager:
         except ValueError:
             self.display_safe_margin = 4
         self.stage_message = ""
+        self.display_bible_bilingual = (
+            get_setting(conn, "display_bible_bilingual", "0") or "0"
+        ).lower() not in ("0", "false", "no")
         self.lines_per_slide = 4
         self.repeat_line_only = False
         self.audio_source = "lead"
@@ -310,6 +313,7 @@ class SessionManager:
             "display_bg_speed": self.display_bg_speed,
             "display_aspect_ratio": self.display_aspect_ratio,
             "display_auto_contrast": self.display_auto_contrast,
+            "display_bible_bilingual": self.display_bible_bilingual,
             "display_text_color_override": self.display_text_color_override,
             "display_dimmer": self.display_dimmer,
             "display_safe_margin": self.display_safe_margin,
@@ -409,6 +413,44 @@ class SessionManager:
             1,
         )
 
+    def _attach_bible_companion(self, bible_obj: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not bible_obj:
+            return None
+        if not self.display_bible_bilingual:
+            bible_obj.pop("companion_text", None)
+            bible_obj.pop("companion_book_name", None)
+            bible_obj.pop("companion_translation_code", None)
+            return bible_obj
+        src_code = str(bible_obj.get("translation_code") or "").upper()
+        candidates = ("KJV", "WEB", "ASV") if src_code in ("TA", "TA_DEMO") else ("TA", "TA_DEMO")
+        comp = None
+        for code in candidates:
+            comp = self.conn.execute(
+                """
+                SELECT v.book_name, v.text, t.code AS translation_code
+                FROM bible_verses v
+                JOIN bible_translations t ON t.id = v.translation_id
+                WHERE t.code = ? AND v.book_number = ? AND v.chapter = ? AND v.verse = ?
+                LIMIT 1
+                """,
+                (code, bible_obj["book_number"], bible_obj["chapter"], bible_obj["verse"]),
+            ).fetchone()
+            if comp:
+                break
+        if comp:
+            bible_obj["companion_text"] = comp["text"]
+            bible_obj["companion_book_name"] = comp["book_name"]
+            bible_obj["companion_translation_code"] = comp["translation_code"]
+        else:
+            bible_obj.pop("companion_text", None)
+            bible_obj.pop("companion_book_name", None)
+            bible_obj.pop("companion_translation_code", None)
+        return bible_obj
+
+    def _refresh_active_bible_companion(self) -> None:
+        if self.active_bible:
+            self._attach_bible_companion(self.active_bible)
+
     def _jump_to_verse(
         self, translation_code: str, book_number: int, chapter: int, verse: int
     ) -> bool:
@@ -423,7 +465,7 @@ class SessionManager:
         ).fetchone()
         if not row:
             return False
-        self.active_bible = {
+        self.active_bible = self._attach_bible_companion({
             "id": row["id"],
             "book_number": row["book_number"],
             "book_name": row["book_name"],
@@ -431,7 +473,7 @@ class SessionManager:
             "verse": row["verse"],
             "translation_code": row["translation_code"],
             "text": row["text"],
-        }
+        })
         return True
 
     def log_standby_verse(
@@ -674,6 +716,14 @@ class SessionManager:
                     "display_auto_contrast",
                     "1" if self.display_auto_contrast else "0",
                 )
+            if "display_bible_bilingual" in payload:
+                self.display_bible_bilingual = bool(payload.get("display_bible_bilingual"))
+                set_setting(
+                    self.conn,
+                    "display_bible_bilingual",
+                    "1" if self.display_bible_bilingual else "0",
+                )
+                self._refresh_active_bible_companion()
             if new_tc is not None:
                 self.display_text_color_override = new_tc
                 set_setting(self.conn, "display_text_color_override", new_tc)

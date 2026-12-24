@@ -76,7 +76,7 @@ html[data-theme="light"]:not(.sg-is-display) body::after {
   opacity: 0.02;
 }
 
-/* 3. Clean Editorial Light Mode */
+/* 3. Clean Editorial Light Mode — crisp black app text everywhere */
 html[data-theme="light"] {
   color-scheme: light;
   --bg-black: #0e1014;
@@ -84,24 +84,24 @@ html[data-theme="light"] {
   --bg-panel: #f7f8fa;
   --bg-surface: #ffffff;
   --bg-elevated: #e5e9f0;
-  --bg-dock: rgba(247, 248, 250, 0.94);
-  --bg-input: rgba(15, 23, 42, 0.05);
-  --bg-hover: rgba(15, 23, 42, 0.05);
-  --bg-active: rgba(15, 23, 42, 0.09);
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.16);
-  --border-focus: rgba(44, 122, 114, 0.55);
-  --text: #141820;
-  --text-secondary: #475061;
-  --text-tertiary: #667085;
-  --text-muted: #848ea3;
+  --bg-dock: rgba(247, 248, 250, 0.96);
+  --bg-input: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.055);
+  --bg-active: rgba(0, 0, 0, 0.09);
+  --border: rgba(0, 0, 0, 0.11);
+  --border-strong: rgba(0, 0, 0, 0.2);
+  --border-focus: rgba(44, 122, 114, 0.6);
+  --text: #000000;
+  --text-secondary: #111111;
+  --text-tertiary: #1f2937;
+  --text-muted: #333333;
   --accent: #2c7a72;
   --accent-hover: #21615a;
-  --accent-soft: rgba(44, 122, 114, 0.12);
-  --accent-border: rgba(44, 122, 114, 0.38);
+  --accent-soft: rgba(44, 122, 114, 0.14);
+  --accent-border: rgba(44, 122, 114, 0.42);
   --accent-ink: #ffffff;
-  --rec: #c93b32;
-  --rec-soft: rgba(201, 59, 50, 0.12);
+  --rec: #b91c1c;
+  --rec-soft: rgba(185, 28, 28, 0.12);
 }
 
 html[data-theme="light"] body,
@@ -109,38 +109,141 @@ html[data-theme="light"] .dw-shell,
 html[data-theme="light"] .rem-shell,
 html[data-theme="light"] .rem-pair {
   background: var(--bg-app) !important;
-  color: var(--text) !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] header.vs-menubar {
   background: #ffffff !important;
   border-bottom: 1px solid var(--border) !important;
-  color: var(--text) !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] header.vs-menubar button,
 html[data-theme="light"] .vs-win-title,
-html[data-theme="light"] .vs-brand-mini {
-  color: var(--text) !important;
+html[data-theme="light"] .vs-brand-mini,
+html[data-theme="light"] .vs-menu-trigger {
+  color: #000000 !important;
 }
 
+/* Menu bar dropdowns (File / Edit / View / Audio / Help) */
+html[data-theme="light"] .vs-menu-drop,
+html[data-theme="light"] .vs-dropdown {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border: 1px solid rgba(0, 0, 0, 0.16) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16) !important;
+}
+
+html[data-theme="light"] .vs-menu-item {
+  color: #000000 !important;
+  background: transparent !important;
+}
+
+html[data-theme="light"] .vs-menu-item:hover {
+  background: rgba(44, 122, 114, 0.12) !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .vs-menu-sep {
+  background: rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Panels, Settings modal, Welcome/Callout cards */
 html[data-theme="light"] .dw-panel,
 html[data-theme="light"] .rem-header,
 html[data-theme="light"] .rem-pair-card,
+html[data-theme="light"] .vss-window,
 html[data-theme="light"] .vss-dialog,
 html[data-theme="light"] .vss-tree,
 html[data-theme="light"] .vss-header,
-html[data-theme="light"] .vs-dropdown,
+html[data-theme="light"] .vss-content,
+html[data-theme="light"] .vss-body,
+html[data-theme="light"] .vss-preview-box,
+html[data-theme="light"] .wl-card,
+html[data-theme="light"] .wl-callout,
 html[data-theme="light"] #sg-modal-card,
-html[data-theme="light"] #sg-wiz-card {
-  background: var(--bg-panel) !important;
-  color: var(--text) !important;
+html[data-theme="light"] #sg-wiz-card,
+html[data-theme="light"] #sg-edit-lyrics-card {
+  background: #f7f8fa !important;
+  color: #000000 !important;
   border-color: var(--border) !important;
 }
 
-html[data-theme="light"] .dw-panel-head,
-html[data-theme="light"] .vss-row {
+html[data-theme="light"] .vss-window {
+  background: #ffffff !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22) !important;
+}
+
+html[data-theme="light"] .vss-header,
+html[data-theme="light"] .vss-tree {
+  background: #f3f5f8 !important;
+}
+
+html[data-theme="light"] .vss-window *:not(.display-canvas):not(.display-canvas *):not(.ws-btn-primary):not(.is-active-primary) {
+  color: #000000;
+}
+
+html[data-theme="light"] .vss-search-input,
+html[data-theme="light"] .ws-input,
+html[data-theme="light"] .ws-select,
+html[data-theme="light"] .ws-textarea,
+html[data-theme="light"] .app-search-input,
+html[data-theme="light"] .ws-input:focus,
+html[data-theme="light"] .ws-select:focus,
+html[data-theme="light"] .ws-textarea:focus,
+html[data-theme="light"] .app-search-input:focus {
+  background: #ffffff !important;
+  color: #000000 !important;
+  border-color: rgba(0, 0, 0, 0.22) !important;
+}
+
+html[data-theme="light"] .vss-search-input::placeholder,
+html[data-theme="light"] .ws-input::placeholder,
+html[data-theme="light"] .ws-textarea::placeholder,
+html[data-theme="light"] .app-search-input::placeholder {
+  color: #555555 !important;
+}
+
+html[data-theme="light"] .vss-row,
+html[data-theme="light"] .dw-panel-head {
   border-color: var(--border) !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .sg-vss-btn,
+html[data-theme="light"] .vss-tree-item {
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .sg-vss-btn:hover,
+html[data-theme="light"] .vss-tree-item:hover {
+  background: rgba(0, 0, 0, 0.06) !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .app-whisper-pill {
+  background: #e5e9f0 !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .ws-seg {
+  background: #e8ecf2 !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+}
+
+html[data-theme="light"] .ws-seg-btn {
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .ws-seg-btn.is-active {
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+
+html[data-theme="light"] .ws-seg-btn.is-active-primary,
+html[data-theme="light"] .app-chip.is-active {
+  background: var(--accent) !important;
+  color: #ffffff !important;
 }
 
 html[data-theme="light"] .dw-output-wrap {
@@ -148,16 +251,22 @@ html[data-theme="light"] .dw-output-wrap {
 }
 
 /* Crisp readable active slide card & LIVE pill in Light Mode */
+html[data-theme="light"] .app-slide-card {
+  background: #ffffff !important;
+  border-color: rgba(0, 0, 0, 0.12) !important;
+  color: #000000 !important;
+}
+
 html[data-theme="light"] .app-slide-card.is-live {
   background: #e6f3f1 !important;
   border-color: var(--accent) !important;
-  color: #141820 !important;
+  color: #000000 !important;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
 }
 
 html[data-theme="light"] .app-slide-card.is-live .app-slide-meta,
 html[data-theme="light"] .app-slide-card.is-live * {
-  color: #141820 !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] .app-slide-card.is-live .ws-badge-accent,
@@ -181,7 +290,7 @@ html[data-theme="light"] .sg-wiz-select,
 html[data-theme="light"] .sg-modal-cancel {
   background: #ffffff !important;
   border-color: var(--border-strong) !important;
-  color: var(--text) !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] .ws-btn-primary,
@@ -193,12 +302,12 @@ html[data-theme="light"] .sg-modal-ok {
 }
 
 html[data-theme="light"] .sg-win-btn {
-  color: #334155 !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] .sg-win-btn:hover {
-  background: rgba(15, 23, 42, 0.08) !important;
-  color: #0f172a !important;
+  background: rgba(0, 0, 0, 0.08) !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] .sg-close-btn:hover {
@@ -211,29 +320,26 @@ html[data-theme="light"] .sg-wiz-title,
 html[data-theme="light"] .sg-wiz-brand-title,
 html[data-theme="light"] #sg-modal-title,
 html[data-theme="light"] .sg-wiz-sum-v,
-html[data-theme="light"] .sg-wiz-toggle-text {
-  color: var(--text) !important;
-}
-
+html[data-theme="light"] .sg-wiz-toggle-text,
 html[data-theme="light"] .sg-wiz-sub,
 html[data-theme="light"] .sg-wiz-label,
 html[data-theme="light"] .sg-wiz-hint,
 html[data-theme="light"] .sg-wiz-sum-k,
 html[data-theme="light"] .sg-wiz-step-meta,
 html[data-theme="light"] .sg-modal-body {
-  color: var(--text-secondary) !important;
+  color: #000000 !important;
 }
 
 html[data-theme="light"] .sg-wiz-sum-item,
 html[data-theme="light"] .sg-wiz-toggle {
-  background: rgba(15, 23, 42, 0.03) !important;
+  background: rgba(0, 0, 0, 0.035) !important;
   border-color: var(--border) !important;
 }
 
 html[data-theme="light"] .sg-church-tag {
-  background: rgba(44, 122, 114, 0.12) !important;
-  border-color: rgba(44, 122, 114, 0.35) !important;
-  color: #1f5c56 !important;
+  background: rgba(44, 122, 114, 0.14) !important;
+  border-color: rgba(44, 122, 114, 0.4) !important;
+  color: #000000 !important;
 }
 
 /* Always keep the live projector output canvas text crisp white/custom over dark video */

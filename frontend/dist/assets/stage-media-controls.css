@@ -816,6 +816,124 @@ html[data-theme="light"] .sg-micro-pop {
   color: var(--rec);
 }
 
+/* Slides panel "Edit Lyrics" top button + native modal */
+.sg-slides-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sg-edit-lyrics-btn {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.sg-edit-lyrics-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+#sg-edit-lyrics-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+#sg-edit-lyrics-card {
+  width: min(680px, 100%);
+  max-height: min(86vh, 720px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-sans);
+}
+
+.sg-el-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sg-el-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sg-el-sub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.sg-el-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sg-el-close:hover {
+  background: var(--bg-hover);
+}
+
+.sg-el-textarea {
+  flex: 1 1 auto;
+  min-height: 320px;
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: "Noto Sans Tamil", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.55;
+  box-sizing: border-box;
+}
+
+.sg-el-textarea:focus {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 0;
+}
+
+.sg-el-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 /* Mobile touch refinement */
 @media (pointer: coarse), (max-width: 768px) {
   [data-tour="panel-controls"] .dw-ctrl-clean {

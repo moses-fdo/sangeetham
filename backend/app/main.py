@@ -502,8 +502,10 @@ async def list_songs(
     tamil_count = int(counts_row["tamil_count"] or 0)
     english_count = int(counts_row["english_count"] or 0)
     mixed_count = int(counts_row["mixed_count"] or 0)
-    items = [
-        {
+    norm_q_for_score = normalize_key(q.strip()) if (q and q.strip()) else ""
+    items = []
+    for idx, r in enumerate(rows):
+        entry: dict[str, Any] = {
             "id": r["id"],
             "title": r["title"],
             "language": r["language"],
@@ -513,8 +515,22 @@ async def list_songs(
             "time_signature": r["time_signature"],
             "musical_key": r["musical_key"],
         }
-        for r in rows
-    ]
+        if norm_q_for_score:
+            from difflib import SequenceMatcher
+            norm_title = normalize_key(r["title"] or "")
+            if norm_title == norm_q_for_score:
+                conf = 100
+            elif norm_title.startswith(norm_q_for_score):
+                conf = min(98, max(88, int(round(90 + 8 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
+            elif norm_q_for_score in norm_title:
+                conf = min(94, max(78, int(round(78 + 16 * (len(norm_q_for_score) / max(1, len(norm_title)))))))
+            else:
+                ratio = SequenceMatcher(None, norm_q_for_score, norm_title).ratio()
+                # FTS5 matched lyrics/keywords even if title differs; reward top bm25 ranks modestly
+                rank_floor = max(55, 86 - idx * 3)
+                conf = min(92, max(rank_floor, int(round(ratio * 100))))
+            entry["confidence"] = conf
+        items.append(entry)
     return JSONResponse(
         {
             "items": items,
@@ -1665,6 +1681,7 @@ async def get_settings() -> JSONResponse:
         "display_lang", "display_font", "display_font_scale",
         "display_bg", "display_bg_mode", "display_bg_speed", "display_aspect_ratio",
         "display_logo", "display_auto_contrast", "display_text_color_override",
+        "display_bible_bilingual",
         "display_dimmer", "display_safe_margin", "session_code",
         "sarvam_budget_inr", "bg_extra_folders", "local_analytics_enabled",
     ]
@@ -1688,6 +1705,7 @@ async def save_settings(request: Request) -> JSONResponse:
         "sarvam_api_key", "sarvam_budget_inr", "display_lang", "display_font",
         "display_font_scale", "display_bg", "display_bg_mode", "display_bg_speed",
         "display_aspect_ratio", "display_logo", "display_auto_contrast",
+        "display_bible_bilingual",
         "display_text_color_override", "display_dimmer", "display_safe_margin",
         "bg_extra_folders", "local_analytics_enabled",
     }
@@ -1760,6 +1778,10 @@ async def save_settings(request: Request) -> JSONResponse:
         display_changed = True
     if "display_auto_contrast" in body:
         session.display_auto_contrast = str(body["display_auto_contrast"]).lower() not in ("0", "false", "no")
+        display_changed = True
+    if "display_bible_bilingual" in body:
+        session.display_bible_bilingual = str(body["display_bible_bilingual"]).lower() not in ("0", "false", "no")
+        session._refresh_active_bible_companion()
         display_changed = True
     if "display_text_color_override" in body:
         session.display_text_color_override = str(body["display_text_color_override"] or "").strip()

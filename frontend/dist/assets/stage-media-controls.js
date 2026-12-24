@@ -123,22 +123,29 @@
     });
 
     if (path.startsWith("/display")) {
+      const rootEl = document.getElementById("root");
+      if (rootEl && (rootEl.style.width !== "100vw" || rootEl.style.height !== "100vh")) {
+        rootEl.style.width = "100vw";
+        rootEl.style.height = "100vh";
+        rootEl.style.position = "relative";
+        rootEl.style.overflow = "hidden";
+      }
+      if (document.body.style.width !== "100vw" || document.body.style.margin !== "0px") {
+        document.documentElement.style.background = "#000";
+        document.documentElement.style.overflow = "hidden";
+        document.body.style.background = "#000";
+        document.body.style.width = "100vw";
+        document.body.style.height = "100vh";
+        document.body.style.margin = "0";
+        document.body.style.overflow = "hidden";
+      }
       const canvas = document.querySelector(".display-canvas");
       if (canvas && canvas.style.aspectRatio !== cssRatio) {
         canvas.style.aspectRatio = cssRatio;
         canvas.style.maxWidth = "100vw";
         canvas.style.maxHeight = "100vh";
-        canvas.style.margin = "auto";
         canvas.style.width = valid === "9:16" ? "auto" : "100vw";
         canvas.style.height = valid === "9:16" ? "100vh" : "auto";
-      }
-      if (document.body.style.display !== "grid") {
-        document.documentElement.style.background = "#000";
-        document.body.style.background = "#000";
-        document.body.style.display = "grid";
-        document.body.style.placeItems = "center";
-        document.body.style.minHeight = "100vh";
-        document.body.style.margin = "0";
       }
     }
   }
@@ -1162,7 +1169,156 @@
     renderDock(force);
   }
 
+  // ---------------------------------------------------------------------------
+  // Slides Panel "Edit Lyrics" Button + Modal
+  // ---------------------------------------------------------------------------
+  function closeEditLyricsModal() {
+    const bd = document.getElementById("sg-edit-lyrics-backdrop");
+    if (bd) bd.remove();
+  }
+
+  async function openEditLyricsModal() {
+    const activeSong = lastState && lastState.active_song;
+    if (!activeSong || !activeSong.id) {
+      showToast("Select a song first to edit its lyrics.", true);
+      return;
+    }
+    const songId = activeSong.id;
+    const prevSec = activeSong.section_id || null;
+    const prevLine = typeof activeSong.line_index === "number" ? activeSong.line_index : 0;
+
+    let initialText = "";
+    try {
+      const res = await fetch(`/api/v1/songs/${encodeURIComponent(songId)}/format`);
+      if (!res.ok) throw new Error("Could not load song lyrics.");
+      const data = await res.json();
+      initialText = data.text || "";
+    } catch (e) {
+      showToast(e.message || "Could not load lyrics.", true);
+      return;
+    }
+
+    closeEditLyricsModal();
+    const bd = makeEl("div");
+    bd.id = "sg-edit-lyrics-backdrop";
+    bd.setAttribute("role", "dialog");
+    bd.setAttribute("aria-modal", "true");
+    bd.setAttribute("aria-label", "Edit Lyrics");
+    bd.addEventListener("click", (e) => {
+      if (e.target === bd) closeEditLyricsModal();
+    });
+
+    const card = makeEl("div");
+    card.id = "sg-edit-lyrics-card";
+
+    const head = makeEl("div", "sg-el-head");
+    const titles = makeEl("div");
+    titles.appendChild(makeEl("div", "sg-el-title", "Edit Lyrics"));
+    titles.appendChild(
+      makeEl(
+        "div",
+        "sg-el-sub",
+        `${activeSong.title || "Song"} — Keep section headers like [Verse 1] / [Chorus]. Changes update slides live.`
+      )
+    );
+    const closeBtn = makeEl("button", "sg-el-close", "×");
+    closeBtn.type = "button";
+    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.addEventListener("click", closeEditLyricsModal);
+    head.appendChild(titles);
+    head.appendChild(closeBtn);
+
+    const ta = document.createElement("textarea");
+    ta.className = "sg-el-textarea";
+    ta.value = initialText;
+    ta.spellcheck = false;
+
+    const foot = makeEl("div", "sg-el-foot");
+    const cancelBtn = makeEl("button", "sg-btn sg-modal-cancel", "Cancel");
+    cancelBtn.type = "button";
+    cancelBtn.addEventListener("click", closeEditLyricsModal);
+
+    const saveBtn = makeEl("button", "sg-btn sg-modal-ok", "Save Lyrics");
+    saveBtn.type = "button";
+    saveBtn.style.background = "var(--accent)";
+    saveBtn.style.borderColor = "var(--accent)";
+    saveBtn.style.color = "#ffffff";
+    saveBtn.addEventListener("click", async () => {
+      const txt = ta.value.trim();
+      if (!txt) {
+        showToast("Lyrics cannot be empty.", true);
+        return;
+      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving…";
+      try {
+        const res = await fetch(`/api/v1/songs/${encodeURIComponent(songId)}/format`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: txt, fallback_title: activeSong.title || "Untitled Song" }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.ok) throw new Error(out.detail || "Save failed.");
+        // Re-select song to push fresh sections & lyrics to Operator + HDMI Display
+        await sendCmd("select_song", { song_id: songId });
+        if (prevSec) {
+          sendCmd("jump_to_section", { section_id: prevSec, line_index: prevLine }).catch(() => {});
+        }
+        await refreshStateAndBgs();
+        closeEditLyricsModal();
+        showToast("Lyrics saved & updated live.", false);
+      } catch (e) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save Lyrics";
+        showToast(e.message || "Could not save lyrics.", true);
+      }
+    });
+
+    foot.appendChild(cancelBtn);
+    foot.appendChild(saveBtn);
+    card.appendChild(head);
+    card.appendChild(ta);
+    card.appendChild(foot);
+    bd.appendChild(card);
+    document.body.appendChild(bd);
+    setTimeout(() => ta.focus(), 40);
+  }
+
+  function mountEditLyricsButton() {
+    const path = (window.location.pathname || "").toLowerCase();
+    if (
+      path.startsWith("/display") ||
+      path.startsWith("/remote") ||
+      path.startsWith("/stage") ||
+      path.startsWith("/lower-third")
+    ) {
+      return;
+    }
+    const panel = document.querySelector('[data-tour="panel-slides"]');
+    if (!panel) return;
+    const head = panel.querySelector("header.dw-panel-head, .dw-panel-head");
+    if (!head || head.querySelector(".sg-edit-lyrics-btn")) return;
+
+    const btn = makeEl("button", "sg-edit-lyrics-btn", "Edit Lyrics");
+    btn.type = "button";
+    btn.title = "Edit the current song's lyrics and slides";
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openEditLyricsModal();
+    });
+    const lastChild = head.lastElementChild;
+    if (lastChild && !lastChild.classList.contains("dw-panel-head-left")) {
+      const wrap = makeEl("span", "sg-slides-head-right");
+      head.insertBefore(wrap, lastChild);
+      wrap.appendChild(btn);
+      wrap.appendChild(lastChild);
+    } else {
+      head.appendChild(btn);
+    }
+  }
+
   function tryMount() {
+    mountEditLyricsButton();
     const path = (window.location.pathname || "").toLowerCase();
     if (
       path.startsWith("/display") ||
@@ -1235,7 +1391,10 @@
   function boot() {
     window.addEventListener("sg-theme-change", () => renderDock(true));
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && activePopKey) closeMicroPop();
+      if (e.key === "Escape") {
+        if (document.getElementById("sg-edit-lyrics-backdrop")) closeEditLyricsModal();
+        else if (activePopKey) closeMicroPop();
+      }
     });
     document.addEventListener("pointerdown", (e) => {
       if (!activePopKey) return;

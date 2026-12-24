@@ -1,0 +1,595 @@
+/* ============================================================================
+   Sangeetham — Reworked /remote Mobile Broadcast Deck (Matches PC Aesthetic)
+   Full control from the phone scanned via QR code:
+   - Live mini output mirror + status LED
+   - Songs / Slides / Bible (with TA+EN) / Backgrounds / Deck tabs
+   - Search with confidence pills (%)
+   - Asymmetric Prev / Giant NEXT paddle + Program Bus (Live/Logo/Blank/QR)
+   ============================================================================ */
+
+#sg-remote-app {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--bg-app, #101114);
+  color: var(--text, #f5f7fa);
+  font-family: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif;
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+html[data-theme="light"] #sg-remote-app {
+  background: #edf0f4;
+  color: #000000;
+}
+
+/* Header matching PC menubar */
+.sgr-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #121418;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .sgr-header {
+  background: #ffffff;
+  border-bottom-color: rgba(0, 0, 0, 0.1);
+}
+
+.sgr-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sgr-brand img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.sgr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.sgr-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e4675d;
+}
+
+.sgr-status.is-online .sgr-status-dot {
+  background: #5eead4;
+  box-shadow: 0 0 8px rgba(94, 234, 212, 0.85);
+}
+
+.sgr-hdr-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sgr-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Mini Live Output Mirror (exact PC preview feel) */
+.sgr-preview-wrap {
+  padding: 8px 12px 6px;
+  flex-shrink: 0;
+}
+
+.sgr-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 158px;
+  margin: 0 auto;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #0c0d10;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.sgr-preview-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.72;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.sgr-preview-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.32);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.sgr-preview-badge {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  z-index: 3;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(8, 10, 14, 0.78);
+  color: #5eead4;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+}
+
+.sgr-preview-badge.is-blank {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.sgr-preview-badge.is-logo {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.sgr-preview-text {
+  position: relative;
+  z-index: 2;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  max-width: 100%;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.sgr-preview-ref {
+  position: relative;
+  z-index: 2;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* Segmented Tabs (Slides · Songs · Bible · BG · Deck) */
+.sgr-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  margin: 0 12px 6px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.sgr-tab {
+  height: 36px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sgr-tab.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+}
+
+html[data-theme="light"] .sgr-tab {
+  color: #000000;
+}
+
+/* Scrollable body pane */
+.sgr-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Search bar inside Songs & Bible tabs */
+.sgr-search-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* prevent iOS zoom */
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .sgr-search-input {
+  background: #ffffff;
+  color: #000000;
+}
+
+.sgr-card {
+  width: 100%;
+  text-align: left;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--text);
+  padding: 11px 12px;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-theme="light"] .sgr-card {
+  background: #ffffff;
+  color: #000000;
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.sgr-card.is-live {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+html[data-theme="light"] .sgr-card.is-live {
+  background: #e6f3f1;
+  border-color: #2c7a72;
+}
+
+.sgr-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sgr-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.sgr-card-lines {
+  font-size: 13.5px;
+  line-height: 1.48;
+  white-space: pre-line;
+}
+
+.sgr-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sgr-pill.is-live {
+  background: #2c7a72;
+  color: #ffffff;
+}
+
+.sgr-pill.is-high {
+  background: rgba(74, 163, 153, 0.2);
+  color: #5eead4;
+  border: 1px solid rgba(74, 163, 153, 0.45);
+}
+
+.sgr-pill.is-mid {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+}
+
+html[data-theme="light"] .sgr-pill.is-high,
+html[data-theme="light"] .sgr-pill.is-mid {
+  color: #000000;
+}
+
+/* Backgrounds 2-column grid */
+.sgr-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sgr-bg-tile {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-strong);
+  background: #0c0d10;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sgr-bg-tile.is-live {
+  border-color: #5eead4;
+  box-shadow: 0 0 0 2px rgba(74, 163, 153, 0.4);
+}
+
+.sgr-bg-tile img,
+.sgr-bg-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sgr-bg-badge {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+}
+
+/* Deck controls tab */
+.sgr-section {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-theme="light"] .sgr-section {
+  background: #ffffff;
+}
+
+.sgr-sec-lbl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.sgr-bus-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sgr-bus-btn {
+  height: 46px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sgr-bus-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-hover);
+}
+
+.sgr-bus-btn[data-bus="blank"].is-active {
+  border-color: #f87171;
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.14);
+}
+
+.sgr-bus-btn[data-bus="logo"].is-active {
+  border-color: #fbbf24;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+}
+
+.sgr-seg-row {
+  display: grid;
+  gap: 4px;
+}
+
+.sgr-seg-row.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.sgr-seg-row.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sgr-seg-row.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sgr-seg-row.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.sgr-chip {
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sgr-chip.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.sgr-swatch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sgr-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  cursor: pointer;
+}
+
+.sgr-swatch.is-active {
+  border-color: #5eead4;
+  box-shadow: 0 0 0 3px rgba(74, 163, 153, 0.35);
+}
+
+/* Sticky Bottom Broadcast Paddle (Prev | Giant NEXT) */
+.sgr-footer {
+  display: grid;
+  grid-template-columns: 76px 1fr 64px;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  background: #121418;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  flex-shrink: 0;
+}
+
+html[data-theme="light"] .sgr-footer {
+  background: #ffffff;
+  border-top-color: rgba(0, 0, 0, 0.12);
+}
+
+.sgr-pad-prev,
+.sgr-pad-next,
+.sgr-pad-live {
+  height: 54px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sgr-pad-prev,
+.sgr-pad-live {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.sgr-pad-live.is-blank {
+  background: rgba(248, 113, 113, 0.18);
+  border-color: #f87171;
+  color: #f87171;
+}
+
+.sgr-pad-next {
+  background: linear-gradient(155deg, #5cc2b6 0%, #3d9288 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #061513;
+  font-size: 17px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(74, 163, 153, 0.3);
+}
+
+html[data-theme="light"] .sgr-pad-next {
+  color: #ffffff;
+}
+
+.sgr-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+/* Bible row controls */
+.sgr-bible-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.sgr-bible-bar .sgr-search-input {
+  flex: 1;
+}
+
+.sgr-bi-btn {
+  height: 44px;
+  padding: 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sgr-bi-btn.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
