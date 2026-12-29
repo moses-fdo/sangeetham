@@ -65,12 +65,28 @@ resources/backgrounds/videos/
 resources/exports/
 resources/tamil-font-pack/
 resources/docs/*.pdf
+ad-video/
+promo/
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+*.zip
+*.7z
+*.tar.gz
+*.rar
 
 # Logs & temporary files
 *.log
 *.tmp
 *.swp
 *.swo
+*.orig
+*.rej
 *~
 npm-debug.log*
 yarn-debug.log*
@@ -80,8 +96,16 @@ pnpm-debug.log*
 # OS / Editor / Local tooling
 .DS_Store
 Thumbs.db
+ehthumbs.db
 desktop.ini
+.Trash-*
 .vscode/
 .idea/
 .kiro/
 .planning/
+.hyperframes/
+.next/
+out/
+.vercel/
+.turbo/
+.cache/
