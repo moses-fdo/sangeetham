@@ -1,7 +1,7 @@
 <h1 align="center">Sangeetham</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-ffb400" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.2.0-ffb400" alt="Version 1.2.0">
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
   <img src="https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white" alt="FastAPI">
   <img src="https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black" alt="React + Vite">
@@ -15,7 +15,7 @@
   <img src="docs/screenshots/sangeetham-demo.gif" alt="Sangeetham preview: onboarding, HDMI display, and mobile remote pairing." width="720">
 </p>
 
-Sangeetham is an offline-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**6,685 songs / 175,769 lyric lines** indexed locally), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, Tamil font pack management, optimized looping backgrounds, and optional live voice tracking — all running locally on your machine by default.
+Sangeetham is a free, open-source, offline-first worship presentation app built for Tamil and bilingual churches. It combines a fast SQLite FTS5 song and Bible library (**7,781 deduplicated songs / 177,381 lyric lines** in `v1.2.0`), instant WebSocket sync across Operator, Projector, and Mobile Remote views, automatic secondary HDMI output, **372** Tamil fonts, **31** looping video backgrounds and **4** still backdrops, and optional voice tracking (bring your own AI) — all running locally on your machine by default.
 
 ---
 
@@ -29,8 +29,8 @@ Two installer variants are published per release:
 
 | Variant | Contents | Size |
 | --- | --- | ---: |
-| **`Sangeetham-Setup-v1.0.0-Full.exe`** | App, photo backgrounds, looping video backgrounds, and Tamil Font Pack | `~431 MiB` |
-| **`Sangeetham-Setup-v1.0.0-Lite.exe`** | App and photo backgrounds only (recommended for faster updates) | `~79 MiB` |
+| **`Sangeetham-Setup-v1.2.0-Full.exe`** | App, 4 photo backgrounds, 31 looping video backgrounds, and 372 Tamil fonts | `~431 MiB` |
+| **`Sangeetham-Setup-v1.2.0-Lite.exe`** | App and photo backgrounds only (recommended for faster updates) | `~79 MiB` |
 
 - Your existing local database (`%LOCALAPPDATA%\Sangeetham\data\sangeetham.db`) is preserved across upgrades.
 - Auto-updates verify `SHA256SUMS.txt` before launching an installer and fail closed if the checksum is missing or invalid.
@@ -98,14 +98,15 @@ flowchart LR
 
 - **Real-time multi-screen sync.** Every lyric change, Bible verse jump, blank/logo toggle, and theme update broadcasts instantly over WebSocket to every connected display and remote.
 - **Four focused views.** `/operator` (control desk), `/display` (fullscreen projector), `/remote` (mobile companion over LAN Wi-Fi), and `/pairing` (session code & LAN URL).
-- **6,685 songs ready to search.** SQLite FTS5 trigram indexing over **175,769 lyric lines** across Tamil, Tanglish, and English — instant matches even on partial words or spelling variations.
+- **7,781 deduplicated songs ready to search.** SQLite FTS5 trigram indexing over **177,381 lyric lines** across Tamil, Tanglish, and English — instant matches even on partial words or spelling variations.
 - **Clean bilingual titles.** Tamil songs display their Tamil opening line with cleaned Tanglish alternate titles preserved for cross-script search.
 - **PowerPoint & text import/export.** Import `.pptx` decks (`pptx_import.py`) and structured song text (`song_format.py`), export songs back cleanly, and convert legacy Tamil encodings (Bamini, LT-TM, TML_Gangai, shifted Unicode, NadarSK).
 - **Multilingual Bible projection.** Parse references in English or Tamil (e.g., `John 3:16`, `யோவான் 3:16`) plus custom voice aliases stored in SQLite.
 - **Tamil Font Pack & optimized backgrounds.** Serves `.ttf`/`.otf` fonts from `Tamil Font pack/` and photos/looping videos with Pillow resizing, EXIF auto-rotation, on-the-fly WebP conversion (`?max_width=&max_height=&format=webp`), and `Cache-Control: public, max-age=86400`.
-- **Optional live voice tracking.**
+- **Optional live voice tracking (your choice of AI).**
   - **Cloud (opt-in):** Sarvam AI client (`sarvam_audio.py`) for Tamil + Tanglish — completely off unless you configure `SARVAM_API_KEY`.
-  - **Experimental offline modules:** `ctc_aligner.py`, `online_dtw.py`, and `offline_audio.py` are included in `backend/app/` for experimentation.
+  - **Offline / bring your own API:** Experimental offline modules (`ctc_aligner.py`, `online_dtw.py`, `offline_audio.py`) are included in `backend/app/`, and cloud speech providers can be connected via API.
+  - **Manual control:** Always ready with zero microphone setup from the laptop or paired phone remote.
 - **Hardened for local & LAN use.**
   - Non-loopback WebSocket `role=operator` and `role=remote` connections require a valid pairing code.
   - Mutating REST endpoints (`songs`, `services`, `bible/import`, `asr/transcript`, `events`, admin actions) are restricted to the local operator machine.
@@ -223,9 +224,25 @@ sangeetham/
 │   ├── capabilities/            # Scoped Tauri window permissions
 │   ├── nsis/hooks.nsh           # Windows firewall + process cleanup + optional data wipe prompt
 │   └── tauri.conf.json          # Window config (decorations: false) & CSP
+├── website/                     # Next.js + TypeScript + Tailwind landing page (Vercel-ready)
 ├── sangeetham-backend.spec      # Portable PyInstaller spec for the backend sidecar
 └── .github/workflows/           # CI tests & cross-platform release workflow
 ```
+
+---
+
+## Website (`website/`)
+
+The project includes a standalone **Next.js + TypeScript + Tailwind** dark-mode landing page in `website/` with interactive Tanglish search and Song/Bible/Standby mode demos. Download buttons automatically point to the latest GitHub release (`releases/latest`).
+
+```powershell
+cd website
+npm install
+npm run dev     # local preview
+npm run build   # production build
+```
+
+To deploy on **Vercel**, import this repository and set the **Root Directory** to `website`.
 
 ---
 
@@ -276,7 +293,9 @@ Packaged desktop installs store data in `%LOCALAPPDATA%\Sangeetham\data\sangeeth
 
 ---
 
-## Contributing & Licensing
+## Contributing, Author & Licensing
+
+Built by **Moses Fernando** ([mosesfdo.vercel.app](https://mosesfdo.vercel.app) · `dmosesfernando@gmail.com`).
 
 Pull requests are welcome. Run `pytest backend\tests -v` before opening a PR and never commit `.env`, API keys, databases, or copyrighted media assets.
 

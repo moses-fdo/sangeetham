@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* 100% native browser scrolling — zero scroll hijacking */
+html {
+  background-color: #0a0a0a;
+  color: #fafafa;
+  scroll-padding-block-start: 88px;
+  color-scheme: dark;
+}
+
+body {
+  background-color: #0a0a0a;
+  color: #fafafa;
+  text-rendering: optimizeLegibility;
+}
+
+/* Signature Cal.com subtle dotted canvas in dark mode */
+.cal-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Headings balance, paragraphs wrap cleanly */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+a {
+  text-underline-position: from-font;
+}
+
+:focus-visible {
+  outline: 2px solid #62aba0;
+  outline-offset: 2px;
+}
+
+.tamil-slide {
+  font-family: var(--font-tamil), var(--font-inter), sans-serif;
+  line-height: 1.5;
+}
+
+/* Pure white 1px inset outline on dark-mode screenshots (better-ui) */
+.shot-outline {
+  outline: 1px solid rgba(255, 255, 255, 0.1);
+  outline-offset: -1px;
+}
+
+/* Tactile press feedback (better-motion: 0.96 over 150ms) */
+.press-scale {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 150ms cubic-bezier(0.2, 0, 0, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.press-scale:not(:disabled):active {
+  transform: scale(0.96);
+}
+
+/* Subtle first-paint-safe hero entrance (never opacity: 0 during SSR) */
+@keyframes heroSettle {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-settle {
+    animation: heroSettle 420ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
