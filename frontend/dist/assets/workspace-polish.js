@@ -1,5 +1,6 @@
 (function () {
   let latestState = null;
+  let latestTelemetry = null;
   let searchScoreMap = new Map(); // normalized title -> confidence %
   let searchSnippetMap = new Map(); // normalized title -> matched_line
   let lastQueryFetched = "";
@@ -307,51 +308,183 @@
     } catch {}
   }
 
+  let bgItemsCache = [];
+  let bgFilterKind = "all"; // all | video | photo
+  let bgFetching = false;
+  let bgLoadedOnce = false;
+
+  async function loadBgItems(force) {
+    if (bgFetching) return;
+    if (bgLoadedOnce && !force) return;
+    bgFetching = true;
+    try {
+      const res = await fetch("/api/v1/backgrounds");
+      if (res.ok) {
+        const data = await res.json();
+        bgItemsCache = Array.isArray(data.items) ? data.items : [];
+        bgLoadedOnce = true;
+        renderBgDeckGrid();
+      }
+    } catch {}
+    bgFetching = false;
+  }
+
+  async function selectBackgroundUrl(url) {
+    try {
+      await fetch("/api/v1/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role: "operator",
+          command: "set_display_style",
+          payload: { display_bg: url, display_bg_mode: "normal" },
+        }),
+      });
+      await fetch("/api/v1/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          role: "operator",
+          command: "set_display_state",
+          payload: { state: "active" },
+        }),
+      });
+      if (latestState) {
+        latestState.display_bg = url;
+        latestState.display_bg_mode = "normal";
+      }
+      renderBgDeckGrid();
+    } catch {}
+  }
+
+  async function shuffleBackground() {
+    const pool = bgItemsCache.filter((it) =>
+      bgFilterKind === "all" ? true : it.kind === bgFilterKind
+    );
+    if (!pool.length) return;
+    const cur = ((latestState && latestState.display_bg) || "").split("?")[0];
+    const choices = pool.length > 1 ? pool.filter((it) => it.url.split("?")[0] !== cur) : pool;
+    const pick = choices[Math.floor(Math.random() * choices.length)];
+    if (pick && pick.url) await selectBackgroundUrl(pick.url);
+  }
+
+  function renderBgDeckGrid() {
+    const deck = document.querySelector(".sg-bg-deck");
+    if (!deck) return;
+    const grid = deck.querySelector(".sg-bg-grid");
+    if (!grid) return;
+
+    const curMode = (latestState && latestState.display_bg_mode) === "random" ? "random" : "normal";
+    deck.querySelectorAll(".sg-bg-mode-pill").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.bgMode === curMode);
+    });
+    deck.querySelectorAll(".sg-bg-seg-btn").forEach((b) => {
+      b.classList.toggle("is-active", b.dataset.filter === bgFilterKind);
+    });
+
+    const activeUrl = ((latestState && latestState.display_bg) || "").split("?")[0];
+    const filtered = bgItemsCache.filter((it) =>
+      bgFilterKind === "all" ? true : it.kind === bgFilterKind
+    );
+
+    const countEl = deck.querySelector(".sg-bg-count");
+    if (countEl) countEl.textContent = String(filtered.length);
+
+    const sig = `${bgFilterKind}|${activeUrl}|${filtered.map((f) => f.id).join(",")}`;
+    if (grid.dataset.sig === sig) return;
+    grid.dataset.sig = sig;
+
+    grid.innerHTML = "";
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "sg-bg-empty";
+      empty.textContent = bgLoadedOnce ? "No backgrounds here." : "Loading…";
+      grid.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    filtered.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const cleanUrl = (item.url || "").split("?")[0];
+      const isLive = Boolean(activeUrl && cleanUrl && cleanUrl === activeUrl);
+      btn.className = "sg-bg-card" + (isLive ? " is-live" : "");
+      btn.title = item.filename || "Set background";
+
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = idx < 8 ? "eager" : "lazy";
+      img.decoding = "async";
+      img.src = item.kind === "video"
+        ? `/api/v1/backgrounds/thumb?url=${encodeURIComponent(cleanUrl)}`
+        : cleanUrl;
+      img.addEventListener("error", () => {
+        btn.classList.add("is-fallback");
+        img.remove();
+      }, { once: true });
+      btn.appendChild(img);
+
+      if (item.kind === "video") {
+        const badge = document.createElement("span");
+        badge.className = "sg-bg-kind";
+        badge.textContent = "VID";
+        btn.appendChild(badge);
+      }
+      if (isLive) {
+        const live = document.createElement("span");
+        live.className = "sg-bg-live-dot";
+        live.title = "Active background";
+        btn.appendChild(live);
+      }
+      btn.addEventListener("click", () => selectBackgroundUrl(item.url));
+      frag.appendChild(btn);
+    });
+    grid.appendChild(frag);
+  }
+
   function enhanceBackgroundsPanel() {
     hideLinesPerSlideSetting();
     const panel = document.querySelector('[data-tour="panel-backgrounds"]');
     if (!panel) return;
     const body = panel.querySelector(".dw-panel-body");
+    if (!body) return;
 
-    // Mount clean 2-button Same / Random mode bar at the top of Backgrounds
-    let modeBar = panel.querySelector(".sg-bg-mode-bar");
-    if (body && !modeBar) {
-      modeBar = document.createElement("div");
-      modeBar.className = "sg-bg-mode-bar";
-      modeBar.setAttribute("role", "group");
-      modeBar.setAttribute("aria-label", "Background mode per song");
+    // Remove legacy clutter injected by previous version if present
+    body.querySelectorAll(".sg-bg-mode-bar").forEach((n) => n.remove());
+
+    let deck = body.querySelector(".sg-bg-deck");
+    if (!deck) {
+      deck = document.createElement("div");
+      deck.className = "sg-bg-deck";
+
+      // Row 1: Compact single toolbar (All | Vid | Pic) + Upload + Shuffle icons
+      const top = document.createElement("div");
+      top.className = "sg-bg-toolbar";
+
+      const seg = document.createElement("div");
+      seg.className = "sg-bg-seg";
       [
-        { mode: "normal", label: "Same", title: "Keep the same background for every song" },
-        { mode: "random", label: "Random", title: "Pick a random background for each song" },
-      ].forEach(({ mode, label, title }) => {
+        ["all", "All"],
+        ["video", "Vid"],
+        ["photo", "Pic"],
+      ].forEach(([val, lbl]) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "sg-bg-mode-btn";
-        b.dataset.bgMode = mode;
-        b.textContent = label;
-        b.title = title;
-        b.addEventListener("click", () => setBgMode(mode));
-        modeBar.appendChild(b);
+        b.className = "sg-bg-seg-btn";
+        b.dataset.filter = val;
+        b.textContent = lbl;
+        b.addEventListener("click", () => {
+          bgFilterKind = val;
+          renderBgDeckGrid();
+        });
+        seg.appendChild(b);
       });
-      body.insertBefore(modeBar, body.firstChild);
-    }
-    if (modeBar) {
-      const curMode = (latestState && latestState.display_bg_mode) === "random" ? "random" : "normal";
-      modeBar.querySelectorAll(".sg-bg-mode-btn").forEach((b) => {
-        b.classList.toggle("is-active", b.dataset.bgMode === curMode);
-      });
-    }
+      top.appendChild(seg);
 
-    // Add compact + Pic button right beside Shuffle
-    const shufBtn = [...panel.querySelectorAll("button")].find((b) =>
-      b.textContent.trim().toLowerCase() === "shuffle"
-    );
-    if (shufBtn && !panel.querySelector(".sg-bg-upload-mini")) {
-      const upBtn = document.createElement("button");
-      upBtn.type = "button";
-      upBtn.className = "sg-bg-upload-mini";
-      upBtn.textContent = "+ Pic";
-      upBtn.title = "Upload a photo background";
+      const acts = document.createElement("div");
+      acts.className = "sg-bg-acts";
+
       const inp = document.createElement("input");
       inp.type = "file";
       inp.accept = "image/*";
@@ -363,104 +496,67 @@
         const fd = new FormData();
         fd.append("file", f);
         try {
-          await fetch("/api/v1/backgrounds/upload-photo", { method: "POST", body: fd });
+          const r = await fetch("/api/v1/backgrounds/upload-photo", { method: "POST", body: fd });
+          if (r.ok) loadBgItems(true);
         } catch {}
       });
-      upBtn.addEventListener("click", () => inp.click());
-      shufBtn.parentElement.style.display = "inline-flex";
-      shufBtn.parentElement.style.gap = "5px";
-      shufBtn.parentElement.insertBefore(upBtn, shufBtn);
-      shufBtn.parentElement.appendChild(inp);
-    }
 
-    // Highlight active LIVE background tile & decode visible video preview frames
-    const activeUrl = (latestState && latestState.display_bg) || "";
-    function primeVideoThumbnail(v) {
-      if (!v || v.dataset.sgThumbPrimed) return;
-      v.dataset.sgThumbPrimed = "1";
-      v.muted = true;
-      v.playsInline = true;
-      v.preload = "auto";
-      const seekPreview = () => {
-        try {
-          if (v.duration && Number.isFinite(v.duration) && v.duration > 1.2) {
-            v.currentTime = Math.min(1.5, v.duration * 0.15);
-          } else if (v.currentTime === 0) {
-            v.currentTime = 0.2;
-          }
-        } catch {}
-      };
-      if (v.readyState >= 1) {
-        seekPreview();
-      } else {
-        v.addEventListener("loadedmetadata", seekPreview, { once: true });
-      }
-      if (v.dataset.src && !v.getAttribute("src")) {
-        v.setAttribute("src", v.dataset.src);
-      }
-      try { v.load(); } catch {}
-    }
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "sg-bg-ico";
+      addBtn.title = "Add photo background";
+      addBtn.setAttribute("aria-label", "Add photo background");
+      addBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`;
+      addBtn.addEventListener("click", () => inp.click());
 
-    if (!bgLazyObs && typeof IntersectionObserver === "function") {
-      bgLazyObs = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((en) => {
-            if (!en.isIntersecting) return;
-            primeVideoThumbnail(en.target);
-            bgLazyObs.unobserve(en.target);
-          });
-        },
-        { rootMargin: "180px" }
-      );
-    }
+      const shufBtn = document.createElement("button");
+      shufBtn.type = "button";
+      shufBtn.className = "sg-bg-ico";
+      shufBtn.title = "Pick random background";
+      shufBtn.setAttribute("aria-label", "Pick random background");
+      shufBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>`;
+      shufBtn.addEventListener("click", shuffleBackground);
 
-    const tiles = [...panel.querySelectorAll(".bg-tile")];
-    tiles.forEach((tile, idx) => {
-      const media = tile.querySelector("video, img");
-      if (!media) return;
-      const rawSrc = media.getAttribute("src") || media.dataset.src || "";
-      const isLive = Boolean(activeUrl && rawSrc && rawSrc.includes(activeUrl.split("?")[0]));
-      tile.classList.toggle("sg-is-live-bg", isLive);
-      if (media.tagName === "VIDEO" && !media.dataset.sgLazyBound) {
-        media.dataset.sgLazyBound = "1";
-        // Use lightweight cached 320px JPEG thumbnail from ffmpeg endpoint
-        // instead of decoding 30+ H.264 <video> streams at once.
-        const cleanSrc = rawSrc.split("?")[0];
-        if (cleanSrc.startsWith("/api/v1/backgrounds/") && !tile.querySelector("img.sg-bg-thumb-img")) {
-          media.preload = "none";
-          media.style.display = "none";
-          const thumb = document.createElement("img");
-          thumb.className = "sg-bg-thumb-img";
-          thumb.alt = "";
-          thumb.loading = idx < 10 ? "eager" : "lazy";
-          thumb.decoding = "async";
-          thumb.src = `/api/v1/backgrounds/thumb?url=${encodeURIComponent(cleanSrc)}`;
-          thumb.addEventListener("error", () => {
-            thumb.remove();
-            media.style.display = "";
-            media.addEventListener("error", () => {
-              tile.classList.add("sg-bg-video-err");
-            }, { once: true });
-            if (idx < 8 || !bgLazyObs) {
-              primeVideoThumbnail(media);
-            } else {
-              bgLazyObs.observe(media);
-            }
-          }, { once: true });
-          tile.insertBefore(thumb, media);
-        } else {
-          media.addEventListener("error", () => {
-            tile.classList.add("sg-bg-video-err");
-          }, { once: true });
-          if (idx < 8 || !bgLazyObs) {
-            primeVideoThumbnail(media);
-          } else {
-            media.preload = "none";
-            bgLazyObs.observe(media);
-          }
-        }
-      }
-    });
+      acts.appendChild(inp);
+      acts.appendChild(addBtn);
+      acts.appendChild(shufBtn);
+      top.appendChild(acts);
+      deck.appendChild(top);
+
+      // Row 2: Ultra-slim mode bar (Same | Random per song) + subtle count
+      const sub = document.createElement("div");
+      sub.className = "sg-bg-sub";
+      const modeWrap = document.createElement("div");
+      modeWrap.className = "sg-bg-mode-pills";
+      [
+        ["normal", "Same"],
+        ["random", "Random"],
+      ].forEach(([m, lbl]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "sg-bg-mode-pill";
+        b.dataset.bgMode = m;
+        b.textContent = lbl;
+        b.title = m === "random" ? "Pick a new background for each song" : "Keep the same background";
+        b.addEventListener("click", () => setBgMode(m));
+        modeWrap.appendChild(b);
+      });
+      sub.appendChild(modeWrap);
+      const count = document.createElement("span");
+      count.className = "sg-bg-count";
+      sub.appendChild(count);
+      deck.appendChild(sub);
+
+      // Row 3: Maximized 2-column thumbnail grid
+      const grid = document.createElement("div");
+      grid.className = "sg-bg-grid";
+      deck.appendChild(grid);
+
+      body.classList.add("sg-has-bg-deck");
+      body.appendChild(deck);
+      loadBgItems(false);
+    }
+    renderBgDeckGrid();
   }
 
   function syncAiStatusPill() {
@@ -562,6 +658,70 @@
     });
     aiPill.insertAdjacentElement("afterend", btn);
     syncLockButtonUI();
+    mountAiTranscriptPill();
+  }
+
+  function syncAiTranscriptUI() {
+    const el = document.querySelector(".sg-ai-transcript");
+    if (!el) return;
+    const listening = Boolean(latestState && latestState.listening);
+    const t = latestTelemetry || {};
+    const heard = String(t.last_transcript || "").trim();
+    const combined = String(t.last_combined || "").trim();
+    const conf = typeof t.last_confidence === "number" ? Math.round(t.last_confidence * 100) : null;
+    const action = String(t.last_action || "").trim();
+    const err = String(t.last_error || "").trim();
+
+    el.style.display = "inline-flex";
+    el.classList.toggle("is-listening", listening);
+    el.classList.toggle("is-error", Boolean(err));
+
+    const txtEl = el.querySelector(".sg-ait-txt");
+    const metaEl = el.querySelector(".sg-ait-meta");
+    if (err) {
+      if (txtEl) txtEl.textContent = err.slice(0, 60);
+      if (metaEl) metaEl.textContent = "ERR";
+      el.title = err;
+      return;
+    }
+    if (heard) {
+      const displayPhrase = (combined && combined.length > heard.length) ? combined : heard;
+      if (txtEl) txtEl.textContent = `“${displayPhrase}”`;
+      const metaParts = [];
+      if (conf !== null) metaParts.push(`${conf}%`);
+      if (action) metaParts.push(action.replace(/_/g, " "));
+      if (metaEl) metaEl.textContent = metaParts.join(" · ");
+      el.title = `Latest: ${heard}` + (combined && combined !== heard ? `\nCombined: ${combined}` : "") + (metaParts.length ? `\nResult: ${metaParts.join(" · ")}` : "");
+    } else if (listening) {
+      if (txtEl) txtEl.textContent = "Listening for voice…";
+      if (metaEl) metaEl.textContent = "";
+      el.title = "Microphone is active — waiting for speech or singing";
+    } else {
+      if (txtEl) txtEl.textContent = "Heard: —";
+      if (metaEl) metaEl.textContent = "";
+      el.title = "Shows what the AI hears in real time when Record is active";
+    }
+  }
+
+  function mountAiTranscriptPill() {
+    const p = (window.location.pathname || "").toLowerCase();
+    if (p.startsWith("/display") || p.startsWith("/stage") || p.startsWith("/lower-third") || p.startsWith("/remote")) {
+      return;
+    }
+    const anchor = document.querySelector(".sg-lock-btn") || document.querySelector(".sg-ai-pill");
+    if (!anchor || !anchor.parentElement) return;
+    if (document.querySelector(".sg-ai-transcript")) {
+      syncAiTranscriptUI();
+      return;
+    }
+    const pill = document.createElement("div");
+    pill.className = "sg-ai-transcript";
+    pill.setAttribute("role", "status");
+    pill.setAttribute("aria-live", "polite");
+    pill.style.display = "none";
+    pill.innerHTML = `<span class="sg-ait-txt"></span><span class="sg-ait-meta"></span>`;
+    anchor.insertAdjacentElement("afterend", pill);
+    syncAiTranscriptUI();
   }
 
   async function fetchState() {
@@ -574,7 +734,14 @@
         syncAiStatusPill();
         mountLockButton();
         syncLockButtonUI();
+        mountAiTranscriptPill();
+        syncAiTranscriptUI();
         enhanceBackgroundsPanel();
+      }
+      const ares = await fetch("/api/v1/audio/status");
+      if (ares.ok) {
+        latestTelemetry = await ares.json();
+        syncAiTranscriptUI();
       }
     } catch {}
   }
@@ -602,7 +769,12 @@
           syncAiStatusPill();
           mountLockButton();
           syncLockButtonUI();
+          mountAiTranscriptPill();
+          syncAiTranscriptUI();
           enhanceBackgroundsPanel();
+        } else if (msg && msg.type === "telemetry") {
+          latestTelemetry = msg;
+          syncAiTranscriptUI();
         }
       } catch {}
     };

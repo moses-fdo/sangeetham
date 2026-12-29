@@ -1,3 +1,5 @@
+import type { PairingInfo, SessionSnapshot } from "./types";
+
 export interface SongSummary {
   id: string;
   title: string;
@@ -15,15 +17,15 @@ export interface BackgroundItem {
   format?: string;
 }
 
-export async function fetchSongs(query = ""): Promise<SongSummary[]> {
+export async function fetchSongs(query = "", signal?: AbortSignal): Promise<SongSummary[]> {
   const qs = query ? `?q=${encodeURIComponent(query)}` : "";
-  const res = await fetch(`/api/v1/songs${qs}`);
+  const res = await fetch(`/api/v1/songs${qs}`, { signal });
   if (!res.ok) throw new Error(`Failed to load songs (${res.status})`);
   const data = await res.json();
   return Array.isArray(data) ? data : (data.items ?? []);
 }
 
-export async function fetchState(): Promise<Record<string, unknown>> {
+export async function fetchState(): Promise<SessionSnapshot> {
   const res = await fetch("/api/v1/state");
   if (!res.ok) throw new Error(`Failed to load state (${res.status})`);
   return res.json();
@@ -36,14 +38,27 @@ export async function fetchBackgrounds(): Promise<BackgroundItem[]> {
   return Array.isArray(data) ? data : (data.items ?? []);
 }
 
+export async function rotatePairingCode(): Promise<PairingInfo> {
+  const res = await fetch("/api/v1/pairing/rotate", { method: "POST" });
+  if (!res.ok) throw new Error(`Failed to rotate pairing code (${res.status})`);
+  const data = await res.json();
+  return data.pairing ?? data;
+}
+
 export function announceLive(message: string): void {
   const el = document.getElementById("live-region");
-  if (el) el.textContent = message;
+  if (!el) return;
+  el.textContent = "";
+  window.requestAnimationFrame(() => {
+    el.textContent = message;
+  });
 }
 
 export function contrastRatio(hexA: string, hexB: string): number {
+  const isValidHex = (h: string) => /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(h.trim());
+  if (!isValidHex(hexA) || !isValidHex(hexB)) return 1;
   const lum = (hex: string) => {
-    const clean = hex.replace("#", "");
+    const clean = hex.trim().replace("#", "");
     const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
     const [r, g, b] = [(num >> 16) & 255, (num >> 8) & 255, num & 255].map((v) => {
       const c = v / 255;

@@ -173,13 +173,7 @@ html[data-theme="light"] .sg-bg-mode-btn:not(.is-active) {
   color: #000000;
 }
 
-/* Polished filter + action toolbar (keep React's redundant .ws-seg row hidden) */
-[data-tour="panel-backgrounds"] .dw-panel-body > div:not(.sg-bg-mode-bar):not(.bg-panel-grid):not(.ws-seg) {
-  display: flex !important;
-  flex-wrap: wrap !important;
-  align-items: center !important;
-  gap: 5px !important;
-}
+/* (Old React toolbar is hidden by .sg-has-bg-deck > :not(.sg-bg-deck)) */
 
 [data-tour="panel-backgrounds"] .app-chip {
   height: 24px !important;
@@ -1125,6 +1119,321 @@ html[data-theme="light"] .sg-lock-btn.is-locked {
   background: rgba(217, 119, 6, 0.15);
   border-color: rgba(217, 119, 6, 0.5);
   color: #92400e;
+}
+
+/* Live AI Heard / Recognized Transcript Pill in desktop top bar */
+.sg-ai-transcript {
+  position: static;
+  margin-left: 6px;
+  max-width: min(360px, 28vw);
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text, #f4f4f5);
+  white-space: nowrap;
+  overflow: hidden;
+  flex-shrink: 1;
+  min-width: 0;
+  align-self: center;
+}
+
+.sg-ai-transcript.is-listening {
+  border-color: rgba(45, 160, 148, 0.45);
+  background: rgba(45, 160, 148, 0.11);
+}
+
+.sg-ai-transcript.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fecaca;
+}
+
+.sg-ait-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.sg-ait-meta {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #5eead4;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.sg-ai-transcript.is-error .sg-ait-meta {
+  color: #fca5a5;
+}
+
+html[data-theme="light"] .sg-ai-transcript {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .sg-ai-transcript.is-listening {
+  background: rgba(44, 122, 114, 0.11);
+  border-color: rgba(44, 122, 114, 0.45);
+}
+
+html[data-theme="light"] .sg-ait-meta {
+  color: #0f766e;
+}
+
+/* ============================================================================
+   8. Fully Reworked Backgrounds Deck (.sg-bg-deck) — Clean, Fast, Simple
+   ============================================================================ */
+[data-tour="panel-backgrounds"] .dw-panel-body.sg-has-bg-deck > *:not(.sg-bg-deck) {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+[data-tour="panel-backgrounds"] .dw-panel-body.sg-has-bg-deck {
+  padding: 8px 9px 9px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.sg-bg-deck {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 7px !important;
+  width: 100% !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+.sg-bg-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sg-bg-seg {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex: 1;
+  min-width: 0;
+}
+
+.sg-bg-seg-btn {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.sg-bg-seg-btn:hover {
+  color: var(--text, #f4f4f5);
+}
+
+.sg-bg-seg-btn.is-active {
+  background: var(--accent, #2da094);
+  color: #071311;
+}
+
+.sg-bg-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sg-bg-ico {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text, #f4f4f5);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.sg-bg-ico:hover {
+  background: rgba(45, 160, 148, 0.16);
+  border-color: rgba(45, 160, 148, 0.45);
+}
+
+.sg-bg-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sg-bg-mode-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.sg-bg-mode-pill {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.sg-bg-mode-pill.is-active {
+  background: rgba(45, 160, 148, 0.18);
+  border-color: rgba(45, 160, 148, 0.5);
+  color: #5eead4;
+}
+
+.sg-bg-count {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted, #71717a);
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-bg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 64px;
+  gap: 6px;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+  padding-right: 2px;
+}
+
+.sg-bg-card {
+  position: relative;
+  width: 100%;
+  height: 64px;
+  padding: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #101318;
+  cursor: pointer;
+  transition: transform 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+}
+
+.sg-bg-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(94, 234, 212, 0.55);
+}
+
+.sg-bg-card.is-live {
+  border-color: #5eead4;
+  box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.45);
+}
+
+.sg-bg-card.is-fallback {
+  background: linear-gradient(135deg, #1d222b, #111419);
+}
+
+.sg-bg-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sg-bg-kind {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(8, 10, 14, 0.72);
+  color: #f4f4f5;
+}
+
+.sg-bg-live-dot {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: #5eead4;
+  box-shadow: 0 0 0 2px rgba(8, 10, 14, 0.75);
+}
+
+.sg-bg-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 20px 8px;
+  font-size: 11.5px;
+  color: var(--text-muted, #71717a);
+}
+
+html[data-theme="light"] .sg-bg-seg {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="light"] .sg-bg-seg-btn.is-active {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .sg-bg-ico {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+}
+
+html[data-theme="light"] .sg-bg-mode-pill {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="light"] .sg-bg-mode-pill.is-active {
+  color: #0f766e;
+  border-color: rgba(44, 122, 114, 0.5);
+  background: rgba(44, 122, 114, 0.12);
 }
 
 .op-verse-card.is-live {

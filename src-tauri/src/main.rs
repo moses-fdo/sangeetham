@@ -100,7 +100,8 @@ fn main() {
         ])
         .setup(|app| {
             // Spawn bundled backend sidecar if not already running
-            if TcpStream::connect("127.0.0.1:8000").is_err() {
+            let mut backend_ready = TcpStream::connect("127.0.0.1:8000").is_ok();
+            if !backend_ready {
                 if let Ok(cmd) = app.shell().sidecar("sangeetham-backend") {
                     if let Ok((_rx, child)) = cmd.spawn() {
                         if let Some(state) = app.try_state::<SidecarState>() {
@@ -110,39 +111,49 @@ fn main() {
                         }
                     }
                 }
-                if !wait_for_backend("127.0.0.1:8000", Duration::from_secs(15)) {
+                backend_ready = wait_for_backend("127.0.0.1:8000", Duration::from_secs(15));
+                if !backend_ready {
                     eprintln!("[sangeetham] Warning: backend did not become ready on 127.0.0.1:8000 within 15s.");
                 }
             }
 
-            // Navigate main window to live local server so /api/v1 and /ws connect directly
+            // Navigate main window to live local server, or show a friendly error if startup failed
             if let Some(main_win) = app.get_webview_window("main") {
-                if let Ok(url) = "http://127.0.0.1:8000/operator".parse() {
-                    let _ = main_win.navigate(url);
+                if backend_ready {
+                    if let Ok(url) = "http://127.0.0.1:8000/operator".parse() {
+                        let _ = main_win.navigate(url);
+                    }
+                } else {
+                    let err_html = "data:text/html;charset=utf-8,<html><body style='margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#1b1d22;color:#f3f4f6;font-family:system-ui,sans-serif;text-align:center;padding:24px'><div><h2>Sangeetham backend failed to start</h2><p style='color:#9ca3af'>Check %LOCALAPPDATA%\\Sangeetham\\sidecar.log or verify port 8000 is available, then restart the app.</p></div></body></html>";
+                    if let Ok(url) = err_html.parse() {
+                        let _ = main_win.navigate(url);
+                    }
                 }
             }
 
             // Auto-open fullscreen frameless display window on secondary (HDMI) monitor
-            if let Ok(monitors) = app.available_monitors() {
-                let target_idx = std::env::var("SANGEETHAM_DISPLAY_MONITOR")
-                    .ok()
-                    .and_then(|v| v.parse::<usize>().ok())
-                    .unwrap_or(1);
-                if let Some(hdmi) = monitors.get(target_idx).or_else(|| monitors.get(1)) {
-                    if let Ok(display_url) = "http://127.0.0.1:8000/display".parse() {
-                        let pos = hdmi.position();
-                        let size = hdmi.size();
-                        let _ = tauri::WebviewWindowBuilder::new(
-                            app,
-                            "display",
-                            tauri::WebviewUrl::External(display_url),
-                        )
-                        .title("Sangeetham HDMI Display")
-                        .decorations(false)
-                        .fullscreen(true)
-                        .position(pos.x as f64, pos.y as f64)
-                        .inner_size(size.width as f64, size.height as f64)
-                        .build();
+            if backend_ready {
+                if let Ok(monitors) = app.available_monitors() {
+                    let target_idx = std::env::var("SANGEETHAM_DISPLAY_MONITOR")
+                        .ok()
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .unwrap_or(1);
+                    if let Some(hdmi) = monitors.get(target_idx).or_else(|| monitors.get(1)) {
+                        if let Ok(display_url) = "http://127.0.0.1:8000/display".parse() {
+                            let pos = hdmi.position();
+                            let size = hdmi.size();
+                            let _ = tauri::WebviewWindowBuilder::new(
+                                app,
+                                "display",
+                                tauri::WebviewUrl::External(display_url),
+                            )
+                            .title("Sangeetham HDMI Display")
+                            .decorations(false)
+                            .fullscreen(true)
+                            .position(pos.x as f64, pos.y as f64)
+                            .inner_size(size.width as f64, size.height as f64)
+                            .build();
+                        }
                     }
                 }
             }

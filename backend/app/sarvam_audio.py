@@ -28,13 +28,13 @@ import numpy as np
 SAMPLE_RATE = 16000
 BLOCK_SECONDS = 0.1
 
-STEP_SECONDS = 2.2
-OVERLAP_SECONDS = 0.6
-MAX_WINDOW_SECONDS = 3.8
-MIN_SPEECH_RMS = 0.008
-MIN_CHUNK_PEAK = 0.02
-MIN_CHUNK_SECONDS = 0.75
-SILENCE_HANGOVER_CHUNKS = 4
+STEP_SECONDS = 2.6
+OVERLAP_SECONDS = 1.0
+MAX_WINDOW_SECONDS = 4.2
+MIN_SPEECH_RMS = 0.004
+MIN_CHUNK_PEAK = 0.012
+MIN_CHUNK_SECONDS = 1.1
+SILENCE_HANGOVER_CHUNKS = 8
 HIGHPASS_CUTOFF_HZ = 120.0
 PRE_ROLL_CHUNKS = 3
 RATE_INR_PER_MIN = 0.49
@@ -60,13 +60,13 @@ def apply_highpass_filter(
 
 
 def apply_auto_gain(
-    pcm: np.ndarray, target_rms: float = 0.08, max_gain: float = 4.0
+    pcm: np.ndarray, target_rms: float = 0.10, max_gain: float = 10.0
 ) -> np.ndarray:
     x = np.asarray(pcm, dtype=np.float32)
     if x.size == 0:
         return x
     rms = float(np.sqrt(np.mean(np.square(x))))
-    if rms < 0.004:
+    if rms < 0.002:
         return x
     gain = min(max_gain, target_rms / rms)
     return np.clip(x * gain, -0.98, 0.98).astype(np.float32, copy=False)
@@ -231,6 +231,7 @@ class SarvamAudioEngine:
         self._noise_floor = 0.0025
         self._speech_active = False
         self._last_transcript = ""
+        self._last_combined = ""
         self._last_action = ""
         self._last_confidence: float | None = None
         self._last_latency_ms = 0
@@ -239,9 +240,13 @@ class SarvamAudioEngine:
         self._budget_inr = 0.0
         self._last_telemetry_at = 0.0
 
-    def set_last_result(self, action: str, confidence: float | None = None) -> None:
+    def set_last_result(
+        self, action: str, confidence: float | None = None, combined_phrase: str | None = None
+    ) -> None:
         self._last_action = action
         self._last_confidence = round(confidence, 4) if confidence is not None else None
+        if combined_phrase is not None:
+            self._last_combined = combined_phrase
 
     def _emit_telemetry(self, force: bool = False) -> None:
         if not self.on_telemetry:
@@ -295,6 +300,7 @@ class SarvamAudioEngine:
             "rms_level": round(self._current_rms, 4),
             "noise_floor": round(self._noise_floor, 4),
             "last_transcript": self._last_transcript,
+            "last_combined": self._last_combined,
             "last_action": self._last_action,
             "last_confidence": self._last_confidence,
             "last_latency_ms": self._last_latency_ms,
@@ -382,7 +388,11 @@ class SarvamAudioEngine:
             try:
                 self._audio_queue.get_nowait()
             except queue.Empty:
-                return
+                break
+        current = threading.current_thread()
+        for t in (getattr(self, "_capture_thread", None), getattr(self, "_worker_thread", None)):
+            if t is not None and t.is_alive() and t is not current:
+                t.join(timeout=1.5)
 
     def _capture_loop(self) -> None:
         import sounddevice as sd
@@ -418,7 +428,7 @@ class SarvamAudioEngine:
                         self._noise_floor = (
                             0.96 * self._noise_floor + 0.04 * max(0.0005, rms)
                         )
-                    gate = max(0.006, min(0.032, self._noise_floor * 2.8))
+                    gate = max(0.0035, min(0.028, self._noise_floor * 2.3))
 
                     if rms >= gate:
                         if not speech_seen and pre_roll:
@@ -489,6 +499,7 @@ class SarvamAudioEngine:
         except Exception as exc:
             self._last_error = f"Mic capture error: {exc}"
             self._running = False
+            self._emit_telemetry(force=True)
 
     def _inference_loop(self) -> None:
         while not self._stop_event.is_set():

@@ -627,7 +627,10 @@ class SessionManager:
             return (True, None)
 
         if name == "set_lines_per_slide":
-            val = int(payload.get("lines_per_slide", 4))
+            try:
+                val = int(payload.get("lines_per_slide", 4))
+            except (TypeError, ValueError):
+                return (False, "invalid_lines_per_slide")
             if val not in (2, 4):
                 return (False, "invalid_lines_per_slide")
             self.lines_per_slide = val
@@ -831,7 +834,10 @@ class SessionManager:
 
         if name == "jump_to_line":
             section_id = payload.get("section_id")
-            line_index = int(payload.get("line_index", 0))
+            try:
+                line_index = int(payload.get("line_index", 0))
+            except (TypeError, ValueError):
+                return (False, "invalid_line_index")
             if not self.active_song_id or not section_id:
                 return (False, "invalid_section")
             if not self._set_song_position(
@@ -847,14 +853,24 @@ class SessionManager:
             trans = payload.get("translation")
             if not trans:
                 has_ta = self.conn.execute(
-                    "SELECT 1 FROM bible_verses WHERE translation_code = 'TA' LIMIT 1"
+                    """
+                    SELECT 1 FROM bible_verses v
+                    JOIN bible_translations t ON t.id = v.translation_id
+                    WHERE t.code = 'TA' LIMIT 1
+                    """
                 ).fetchone()
                 trans = "TA" if has_ta else "TA_DEMO"
+            try:
+                book_num = int(payload.get("book_number", 0))
+                chapter_num = int(payload.get("chapter", 0))
+                verse_num = int(payload.get("verse", 0))
+            except (TypeError, ValueError):
+                return (False, "invalid_verse_reference")
             ok = self._jump_to_verse(
                 str(trans),
-                int(payload.get("book_number", 0)),
-                int(payload.get("chapter", 0)),
-                int(payload.get("verse", 0)),
+                book_num,
+                chapter_num,
+                verse_num,
             )
             if not ok:
                 return (False, "verse_not_found")
@@ -867,7 +883,11 @@ class SessionManager:
             trans = payload.get("translation")
             if not trans:
                 has_ta = self.conn.execute(
-                    "SELECT 1 FROM bible_verses WHERE translation_code = 'TA' LIMIT 1"
+                    """
+                    SELECT 1 FROM bible_verses v
+                    JOIN bible_translations t ON t.id = v.translation_id
+                    WHERE t.code = 'TA' LIMIT 1
+                    """
                 ).fetchone()
                 trans = "TA" if has_ta else "TA_DEMO"
             entry = self.log_standby_verse(

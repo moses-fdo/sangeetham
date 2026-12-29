@@ -10,9 +10,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.0.0-beta.6"
+APP_VERSION = "1.0.0"
 DEFAULT_GITHUB_REPO = "moses-fdo/sangeetham"
-MAX_INSTALLER_BYTES = 250 * 1024 * 1024  # 250 MB safety cap
+MAX_INSTALLER_BYTES = 600 * 1024 * 1024  # 600 MB safety cap
 
 
 def _parse_version(raw: str) -> tuple[tuple[int, ...], int, int]:
@@ -90,6 +90,13 @@ def _fetch_expected_sha256(assets: list[dict[str, Any]], target_name: str) -> st
 
 
 def _pick_release_asset(assets: list[dict[str, Any]]) -> dict[str, Any] | None:
+    # Prefer Lite installers for auto-update so users don't re-download bundled videos/fonts.
+    for a in assets:
+        nm = str(a.get("name") or "").lower()
+        if nm.endswith(".exe") and "lite" in nm and (
+            "setup" in nm or "installer" in nm or "sangeetham" in nm
+        ):
+            return a
     for a in assets:
         nm = str(a.get("name") or "").lower()
         if nm.endswith(".exe") and (
@@ -247,7 +254,13 @@ def download_and_launch_installer(
         return {"ok": False, "error": f"Download failed: {exc}"}
 
     actual_sha = hasher.hexdigest().lower()
-    if verified_sha and actual_sha != verified_sha:
+    if not verified_sha:
+        dest.unlink(missing_ok=True)
+        return {
+            "ok": False,
+            "error": "Release is missing a SHA-256 checksum file. Download deleted for safety.",
+        }
+    if actual_sha != verified_sha:
         dest.unlink(missing_ok=True)
         return {
             "ok": False,

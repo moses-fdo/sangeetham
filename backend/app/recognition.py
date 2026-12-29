@@ -200,7 +200,59 @@ class ConstrainedSongAligner:
         self._last_chorus_by_song: dict[str, str] = {}
         self._pending_switch_target: tuple[str, str, str] | None = None
         self._pending_switch_count = 0
+        self._pending_vote: tuple[str, str, int] | None = None
+        self._pending_vote_count = 0
+        self._repeat_streak = 0
         self._last_matched_pos: tuple[str, int] | None = None
+        # Rolling multi-chunk buffer for Song Mode (combines split Sarvam phrases)
+        self._song_chunks: list[tuple[float, str]] = []
+        self.last_combined_phrase: str = ""
+        self._worship_fillers: set[str] = {
+            normalize_key(w)
+            for w in (
+                "hallelujah", "haleluya", "alleluya", "amen", "stothiram",
+                "yesuve", "yesu", "appa", "oh", "o", "lord", "jesus", "father",
+                "அல்லேலூயா", "ஆமென்", "ஸ்தோத்திரம்", "இயேசுவே", "இயேசு", "அப்பா", "ஓ",
+            )
+            if normalize_key(w)
+        }
+
+    def _update_song_buffer(self, text: str, now_ms: float) -> str:
+        """Maintain a rolling 3-chunk / 10s / 14-word phrase buffer with overlap dedup."""
+        if self._song_chunks and (now_ms - self._song_chunks[-1][0]) > 6000.0:
+            self._song_chunks.clear()
+        self._song_chunks = [
+            (ts, t) for ts, t in self._song_chunks if (now_ms - ts) <= 10000.0
+        ]
+        cleaned = text.strip()
+        if cleaned:
+            self._song_chunks.append((now_ms, cleaned))
+        if len(self._song_chunks) > 3:
+            self._song_chunks = self._song_chunks[-3:]
+
+        merged_words: list[str] = []
+        merged_norm: list[str] = []
+        for _ts, chunk in self._song_chunks:
+            cw = [w for w in chunk.split() if w.strip()]
+            cn = [normalize_key(w) for w in cw]
+            # Deduplicate overlapping boundary words (up to 4 words)
+            overlap = 0
+            max_ov = min(4, len(merged_norm), len(cn))
+            for k in range(max_ov, 0, -1):
+                if merged_norm[-k:] == cn[:k]:
+                    overlap = k
+                    break
+            merged_words.extend(cw[overlap:])
+            merged_norm.extend(cn[overlap:])
+        if len(merged_words) > 14:
+            merged_words = merged_words[-14:]
+        combined = " ".join(merged_words).strip()
+        self.last_combined_phrase = combined
+        return combined
+
+    def _clear_song_buffer(self) -> None:
+        self._song_chunks.clear()
+        self.last_combined_phrase = ""
         self._repeat_streak = 0
         self._pending_vote: tuple[str, str, int] | None = None
         self._pending_vote_count = 0
@@ -306,6 +358,34 @@ class ConstrainedSongAligner:
             _add_unique(sec, 0, prior=base_prior, reason=reason)
             for l_idx in range(1, len(sec["lines"])):
                 _add_unique(sec, l_idx, prior=line_prior, reason=reason)
+
+        # Cross-line pair candidates: catch singing that flows across line[i] -> line[i+1]
+        for sec in sections:
+            sec_lines = sec.get("lines") or []
+            for l_idx in range(len(sec_lines) - 1):
+                a = sec_lines[l_idx]
+                b = sec_lines[l_idx + 1]
+                a_txt = a.get("text_tamil") or a.get("text_tanglish") or a.get("text_english") or ""
+                b_txt = b.get("text_tamil") or b.get("text_tanglish") or b.get("text_english") or ""
+                joined = f"{a_txt} {b_txt}".strip()
+                norm_j = normalize_key(joined)
+                if not norm_j:
+                    continue
+                is_cur_pair = sec["id"] == cur_sec["id"] and l_idx == cur_line
+                pair_prior = 0.045 if is_cur_pair else 0.02
+                candidates.append(
+                    CandidateLine(
+                        song_id=song["id"],
+                        section_id=sec["id"],
+                        section_label=sec["label"],
+                        section_type=sec["section_type"],
+                        line_index=l_idx,
+                        text=joined,
+                        normalized_key=norm_j,
+                        prior=pair_prior,
+                        reason="cross_line_pair",
+                    )
+                )
 
         return candidates
 
@@ -423,13 +503,26 @@ class ConstrainedSongAligner:
         if not candidates:
             return {"action": "hold", "reason": "no_candidates"}
 
-        all_probable = self._rank_probable_songs(session, phrases, limit=10)
+        # Song Mode rolling buffer: combine recent chunks with overlap dedup so
+        # split words ("தேவனே" + "நான் உமதண்டையில்") match the right song strongly.
+        combined_phrase = self._update_song_buffer(text, now_ms)
+        search_phrases = list(phrases)
+        if combined_phrase and combined_phrase not in search_phrases:
+            search_phrases.insert(0, combined_phrase)
+
+        all_probable = self._rank_probable_songs(session, search_phrases, limit=10)
         probable = all_probable[:5]
         session.probable_songs = probable
 
-        best_phrase = phrases[0]
+        # For active-song slide advancement, score the latest chunk first (fast!),
+        # and only include the combined phrase when the latest chunk is short (<= 2 words).
+        slide_phrases = list(phrases)
+        if combined_phrase and len(normalize_key(text).split()) <= 2 and combined_phrase not in slide_phrases:
+            slide_phrases.append(combined_phrase)
+
+        best_phrase = slide_phrases[0]
         scored = self.backend.score_candidates(best_phrase, candidates)
-        for p in phrases[1:]:
+        for p in slide_phrases[1:]:
             alt_scored = self.backend.score_candidates(p, candidates)
             if alt_scored and scored and alt_scored[0].score > scored[0].score:
                 scored = alt_scored
@@ -442,12 +535,16 @@ class ConstrainedSongAligner:
         threshold = self.section_threshold if is_section_jump else self.line_threshold
 
         if top.score < 0.78:
+            # Strip generic worship fillers when judging catalog-switch strength
+            def _non_filler_words(p: str) -> list[str]:
+                return [w for w in normalize_key(p).split() if w and w not in self._worship_fillers]
+
             best_norm_len = max(
-                (len(normalize_key(p, collapse_spaces=True)) for p in phrases),
+                (len("".join(_non_filler_words(p))) for p in search_phrases),
                 default=0,
             )
             best_word_count = max(
-                (len(normalize_key(p).split()) for p in phrases),
+                (len(_non_filler_words(p)) for p in search_phrases),
                 default=0,
             )
             playlist_hit_item = next(
@@ -509,12 +606,12 @@ class ConstrainedSongAligner:
                     and pl_score - top.score >= min_lead
                 )
 
-            # Two-chunk confirmation for automatic off-song switches (unless forced
-            # or very high exact confidence >= 0.94).
+            # Confirm immediately for strong off-song matches (>= 0.84) so
+            # switching feels snappy; only require 2 chunks for borderline ones.
             if (use_catalog or use_playlist) and not force:
                 cand_hit = catalog_hit if use_catalog else playlist_hit_item
                 cand_conf = cat_score if use_catalog else pl_score
-                if cand_hit is not None and cand_conf < 0.94:
+                if cand_hit is not None and cand_conf < 0.84:
                     sw_key = ("song", str(cand_hit["song_id"]), str(cand_hit.get("section_id") or ""))
                     if self._pending_switch_target == sw_key:
                         self._pending_switch_count += 1
@@ -572,6 +669,7 @@ class ConstrainedSongAligner:
                 self._last_song_lock_id = catalog_hit["song_id"]
                 self._pending_vote = None
                 self._pending_vote_count = 0
+                self._clear_song_buffer()
                 session._bump()
                 return {
                     "action": "switched_song",
@@ -612,6 +710,7 @@ class ConstrainedSongAligner:
                 self._last_song_lock_id = playlist_hit_item["song_id"]
                 self._pending_vote = None
                 self._pending_vote_count = 0
+                self._clear_song_buffer()
                 session._bump()
                 return {
                     "action": "switched_song",
@@ -1047,8 +1146,8 @@ class ConstrainedSongAligner:
         if not norm_in:
             return None
         words = norm_in.split()
-        unique_words = {w for w in words if len(w) >= 3}
-        if len(unique_words) < 3 or len("".join(words)) < 14:
+        unique_words = {w for w in words if len(w) >= 2}
+        if len(unique_words) < 2 or len("".join(words)) < 12:
             return None
         tokens = sorted(
             {t for t in unique_words if len(t) >= 4},
@@ -1067,17 +1166,33 @@ class ConstrainedSongAligner:
 
         rows: list[Any] = []
         try:
-            match_expr = " AND ".join(f'"{t}"' for t in tokens[:2])
-            rows = session.conn.execute(
-                """
-                SELECT translation_code, book_number, chapter, verse, normalized_key
-                FROM bible_verses_fts
-                WHERE bible_verses_fts MATCH ?
-                ORDER BY bm25(bible_verses_fts)
-                LIMIT 120
-                """,
-                (match_expr,),
-            ).fetchall()
+            # 0) Exact phrase FTS5 lookup first (instant hit on verbatim quotes)
+            if len(norm_in) >= 10:
+                try:
+                    rows = session.conn.execute(
+                        """
+                        SELECT translation_code, book_number, chapter, verse, normalized_key
+                        FROM bible_verses_fts
+                        WHERE bible_verses_fts MATCH ?
+                        ORDER BY bm25(bible_verses_fts)
+                        LIMIT 60
+                        """,
+                        (f'"{norm_in}"',),
+                    ).fetchall()
+                except Exception:
+                    rows = []
+            if not rows:
+                match_expr = " AND ".join(f'"{t}"' for t in tokens[:2])
+                rows = session.conn.execute(
+                    """
+                    SELECT translation_code, book_number, chapter, verse, normalized_key
+                    FROM bible_verses_fts
+                    WHERE bible_verses_fts MATCH ?
+                    ORDER BY bm25(bible_verses_fts)
+                    LIMIT 120
+                    """,
+                    (match_expr,),
+                ).fetchall()
             if not rows:
                 or_terms = list(dict.fromkeys(tokens[:3] + merged_pairs[:3]))
                 if or_terms:
@@ -1167,8 +1282,10 @@ class ConstrainedSongAligner:
             jaccard = ngram_similarity(norm_in, r["normalized_key"], n=3)
             contain = containment_similarity(r["normalized_key"], norm_in, n=3)
             w_edit = weighted_edit_similarity(norm_in, r["normalized_key"])
+            exact_sub = bool(norm_in and norm_in in r["normalized_key"] and len(norm_in) >= 12)
             strong_phrase = (
-                len(words) >= 4 and len(unique_words) >= 3 and contain >= 0.85
+                (len(words) >= 3 and contain >= 0.88)
+                or exact_sub
             )
             if is_local:
                 if not strong_phrase and w_edit < 0.56 and (contain < 0.45 or jaccard < 0.16):
@@ -1177,8 +1294,10 @@ class ConstrainedSongAligner:
                 if not strong_phrase and w_edit < 0.72 and (contain < 0.62 or jaccard < 0.25):
                     continue
             score = max(contain * 0.65 + jaccard * 0.35, w_edit * 0.92)
-            if strong_phrase:
-                score = max(score, contain * 0.78)
+            if exact_sub:
+                score = max(score, min(0.99, 0.94 + 0.01 * max(0, len(words) - 2)))
+            elif strong_phrase:
+                score = max(score, contain * 0.92)
             if is_local:
                 if cur_v and r["verse"] == cur_v + 1:
                     score = min(1.0, score + 0.16)
@@ -1193,7 +1312,7 @@ class ConstrainedSongAligner:
                 )
                 best_is_local = is_local
 
-        min_accept = 0.48 if (best_is_local or not (cur_book and cur_ch)) else 0.72
+        min_accept = 0.48 if (best_is_local or not (cur_book and cur_ch)) else 0.68
         if best and best[0] >= min_accept:
             tr_code, b_num, ch, vs = best[1]
             # Manual Lock: never jump to a different chapter/book by verse text
@@ -1203,11 +1322,12 @@ class ConstrainedSongAligner:
                 and (b_num != cur_book or ch != cur_ch)
             ):
                 return None
-            # Two-chunk confirmation for off-chapter Bible text jumps (below 0.92)
+            # Strong quotes (>= 0.72) jump immediately; only borderline off-chapter
+            # guesses (< 0.72) need 2-chunk confirmation.
             if (
                 cur_book and cur_ch
                 and (b_num != cur_book or ch != cur_ch)
-                and best[0] < 0.92
+                and best[0] < 0.72
             ):
                 bkey = ("bible", str(b_num), str(ch))
                 if self._pending_switch_target == bkey:

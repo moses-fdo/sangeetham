@@ -54,7 +54,7 @@ ALLOWED_CATALOG_PREFIXES = (
     "https://raw.githubusercontent.com/moses-fdo/sangeetham/",
 )
 DEFAULT_CATALOG_URL = (
-    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0-beta.6/songs_catalog.json"
+    "https://github.com/moses-fdo/sangeetham/releases/download/v1.0.0/songs_catalog.json"
 )
 MAX_CATALOG_BYTES = 50 * 1024 * 1024
 MAX_PPTX_BYTES = 15 * 1024 * 1024
@@ -227,6 +227,11 @@ async def _http_exception_handler(request: Request, exc: HTTPException) -> JSONR
 
 @app.exception_handler(Exception)
 async def _unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    import logging
+
+    logging.getLogger("sangeetham").exception(
+        "Unhandled error on %s %s", request.method, request.url.path
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -410,7 +415,9 @@ def _on_audio_transcript(text: str, confidence: float) -> None:
     aligner = _get_aligner()
     result = aligner.process_transcript(session, text)
     engine.set_last_result(
-        result.get("action", ""), result.get("confidence")
+        result.get("action", ""),
+        result.get("confidence"),
+        combined_phrase=getattr(aligner, "last_combined_phrase", ""),
     )
     _schedule_coro(session.broadcast_snapshot())
 
@@ -435,8 +442,15 @@ async def websocket_endpoint(websocket: WebSocket, role: str = Query("operator")
         return
 
     session = _get_session()
-    if role == "remote":
-        client_ip = (websocket.client.host if websocket.client else "") or "unknown"
+    client_ip = (websocket.client.host if websocket.client else "") or "unknown"
+    is_ws_loopback = client_ip in ("127.0.0.1", "::1", "localhost", "testclient")
+    if not is_ws_loopback:
+        try:
+            is_ws_loopback = ipaddress.ip_address(client_ip).is_loopback
+        except ValueError:
+            is_ws_loopback = False
+
+    if role == "remote" or (role == "operator" and not is_ws_loopback):
         code = websocket.query_params.get("code", "")
         ok, status = _verify_pairing_code(client_ip, code)
         if not ok:
@@ -1258,6 +1272,7 @@ async def get_song(song_id: str) -> JSONResponse:
 
 @app.put("/api/v1/songs/{song_id}/notes")
 async def update_song_notes(song_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     if not conn.execute("SELECT id FROM songs WHERE id = ?", (song_id,)).fetchone():
         raise HTTPException(status_code=404, detail="song_not_found")
@@ -1273,6 +1288,7 @@ async def update_song_notes(song_id: str, request: Request) -> JSONResponse:
 
 @app.post("/api/v1/songs")
 async def create_song(request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     text = body.get("text") or ""
     if text:
@@ -1325,6 +1341,7 @@ async def create_song(request: Request) -> JSONResponse:
 
 @app.put("/api/v1/songs/{song_id}")
 async def update_song(song_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     row = conn.execute("SELECT id FROM songs WHERE id = ?", (song_id,)).fetchone()
     if not row:
@@ -1339,7 +1356,8 @@ async def update_song(song_id: str, request: Request) -> JSONResponse:
 
 
 @app.delete("/api/v1/songs/{song_id}")
-async def delete_song(song_id: str) -> JSONResponse:
+async def delete_song(song_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     row = conn.execute("SELECT id FROM songs WHERE id = ?", (song_id,)).fetchone()
     if not row:
@@ -1381,6 +1399,7 @@ async def export_song(song_id: str) -> JSONResponse:
 
 @app.put("/api/v1/songs/{song_id}/format")
 async def update_song_format(song_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     row = conn.execute("SELECT id FROM songs WHERE id = ?", (song_id,)).fetchone()
     if not row:
@@ -1485,6 +1504,7 @@ def _upsert_song_from_parsed(parsed: dict[str, Any], existing_id: str | None) ->
 @app.post("/api/v1/songs/import/text")
 @app.post("/api/v1/songs/import-format")
 async def import_song_text(request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     text = str(body.get("text") or "")
     if not text.strip():
@@ -1511,9 +1531,11 @@ async def import_song_text(request: Request) -> JSONResponse:
 @app.post("/api/v1/songs/import/pptx")
 @app.post("/api/v1/songs/import-pptx")
 async def import_song_pptx(
+    request: Request,
     file: UploadFile = File(...),
     service_id: str | None = Query(default=None),
 ) -> JSONResponse:
+    _require_loopback(request)
     data = await file.read(MAX_PPTX_BYTES + 1)
     if len(data) > MAX_PPTX_BYTES:
         raise HTTPException(status_code=413, detail="pptx_file_too_large")
@@ -1585,6 +1607,7 @@ async def export_standby_history(service_id: str) -> PlainTextResponse:
 
 @app.post("/api/v1/services")
 async def create_service(request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     svc_id = f"svc-{uuid.uuid4().hex[:8]}"
     name = str(body.get("name") or "Sunday Service")
@@ -1632,6 +1655,7 @@ async def get_playlist(service_id: str) -> JSONResponse:
 
 @app.post("/api/v1/services/{service_id}/playlist")
 async def add_to_playlist(service_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     song_id = str(body.get("song_id") or "")
     conn = _get_conn()
@@ -1651,7 +1675,8 @@ async def add_to_playlist(service_id: str, request: Request) -> JSONResponse:
 
 
 @app.delete("/api/v1/services/{service_id}/playlist/{song_id}")
-async def remove_from_playlist(service_id: str, song_id: str) -> JSONResponse:
+async def remove_from_playlist(service_id: str, song_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     conn.execute(
         "DELETE FROM service_playlist_items WHERE service_id = ? AND song_id = ?",
@@ -1663,6 +1688,7 @@ async def remove_from_playlist(service_id: str, song_id: str) -> JSONResponse:
 
 @app.put("/api/v1/services/{service_id}/playlist/reorder")
 async def reorder_playlist(service_id: str, request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     ordered_ids: list[str] = body.get("song_ids") or []
     conn = _get_conn()
@@ -1947,6 +1973,7 @@ async def import_bible(request: Request) -> JSONResponse:
     Import Bible verses from a JSON array payload.
     Payload: { translation: {...}, books: [{book_number, book_name, chapters: {1: ["...", ...]}}] }
     """
+    _require_loopback(request)
     body = await request.json()
     conn = _get_conn()
     tr_data = body.get("translation") or {}
@@ -2011,6 +2038,7 @@ async def import_bundled_bible(request: Request) -> JSONResponse:
     Import from the bundled Bible-kjv / Bible-tamil JSON files.
     Body: { "dataset": "kjv" | "tamil" }
     """
+    _require_loopback(request)
     body = await request.json()
     dataset = str(body.get("dataset") or "kjv").lower()
 
@@ -2097,6 +2125,7 @@ async def import_bundled_bible(request: Request) -> JSONResponse:
 @app.post("/api/v1/asr/transcript")
 @app.post("/api/v1/recognition/simulate")
 async def post_transcript(request: Request) -> JSONResponse:
+    _require_loopback(request)
     body = await request.json()
     text = str(body.get("text") or "").strip()
     force = bool(body.get("force") or False)
@@ -2764,7 +2793,14 @@ async def serve_background(
     path = resolve_background_file(kind, filename)
     if path is None:
         raise HTTPException(status_code=404, detail="background_not_found")
-    return _serve_background_response(path, max_width=max_width, max_height=max_height, fmt=format, quality=quality)
+    return await asyncio.to_thread(
+        _serve_background_response,
+        path,
+        max_width,
+        max_height,
+        format,
+        quality,
+    )
 
 
 @app.get("/api/v1/backgrounds/extra/{folder_id}/{filename:path}")
@@ -2779,7 +2815,14 @@ async def serve_extra_background(
     path = resolve_extra_background_file(folder_id, filename)
     if path is None:
         raise HTTPException(status_code=404, detail="background_not_found")
-    return _serve_background_response(path, max_width=max_width, max_height=max_height, fmt=format, quality=quality)
+    return await asyncio.to_thread(
+        _serve_background_response,
+        path,
+        max_width,
+        max_height,
+        format,
+        quality,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2829,11 +2872,14 @@ async def export_database(request: Request) -> FileResponse:
     tmp = tempfile.NamedTemporaryFile(prefix="sangeetham-backup-", suffix=".db", delete=False)
     tmp_path = Path(tmp.name)
     tmp.close()
-    backup_conn = sqlite3.connect(str(tmp_path))
-    try:
-        conn.backup(backup_conn)
-    finally:
-        backup_conn.close()
+    def _run_backup() -> None:
+        backup_conn = sqlite3.connect(str(tmp_path))
+        try:
+            conn.backup(backup_conn)
+        finally:
+            backup_conn.close()
+
+    await asyncio.to_thread(_run_backup)
 
     def _cleanup() -> None:
         try:
@@ -2971,6 +3017,12 @@ async def delete_all_data(request: Request) -> JSONResponse:
     set_custom_aliases([])
     set_extra_bg_folders([])
     rebuild_song_fts_index(conn)
+    session = _get_session()
+    session.active_song_id = None
+    session.active_bible = None
+    session.probable_songs = []
+    session.invalidate_song_cache()
+    await session.broadcast_snapshot()
     return JSONResponse({"ok": True, "deleted": True})
 
 
@@ -2988,6 +3040,7 @@ def _is_local_analytics_enabled(conn: sqlite3.Connection) -> bool:
 
 @app.post("/api/v1/events")
 async def log_local_event(request: Request) -> JSONResponse:
+    _require_loopback(request)
     conn = _get_conn()
     if not _is_local_analytics_enabled(conn):
         return JSONResponse({"ok": True, "recorded": False, "reason": "analytics_disabled"})

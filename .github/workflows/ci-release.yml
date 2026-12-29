@@ -63,9 +63,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - name: Build Python sidecar (PyInstaller)
+        shell: bash
         run: |
           pip install -r backend/requirements.txt pyinstaller
-          python -m PyInstaller --onefile --name sangeetham-backend --add-data "frontend/dist:frontend/dist" backend/app/main.py
+          python -m PyInstaller --noconfirm sangeetham-backend.spec
           mkdir -p src-tauri/binaries
           if [ "${{ runner.os }}" = "Windows" ]; then
             cp dist/sangeetham-backend.exe "src-tauri/binaries/${{ matrix.sidecar_name }}"

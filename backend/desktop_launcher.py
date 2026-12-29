@@ -25,8 +25,11 @@ logger = logging.getLogger("sangeetham.launcher")
 
 def _resolve_runtime_paths() -> Path:
     if getattr(sys, "frozen", False):
-        exe_dir = Path(sys.executable).resolve().parent
-        data_dir = exe_dir / "data"
+        local_app = os.environ.get("LOCALAPPDATA")
+        if local_app:
+            data_dir = Path(local_app) / "Sangeetham" / "data"
+        else:
+            data_dir = Path(sys.executable).resolve().parent / "data"
         os.environ.setdefault("SANGEETHAM_DATA_DIR", str(data_dir))
         os.environ.setdefault("SANGEETHAM_DB_PATH", str(data_dir / "sangeetham.db"))
         return data_dir
@@ -50,7 +53,7 @@ def _start_backend(host: str, port: int) -> None:
     import uvicorn
     from app.main import app
 
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    uvicorn.run(app, host=host, port=port, log_level="warning", log_config=None)
 
 
 def main() -> None:

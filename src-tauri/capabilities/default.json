@@ -20,7 +20,6 @@
     "core:window:allow-is-maximized",
     "core:window:allow-close",
     "core:window:allow-destroy",
-    "core:window:allow-start-dragging",
-    "shell:allow-spawn"
+    "core:window:allow-start-dragging"
   ]
 }
