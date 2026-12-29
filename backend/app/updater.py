@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.2.0"
 DEFAULT_GITHUB_REPO = "moses-fdo/sangeetham"
 MAX_INSTALLER_BYTES = 600 * 1024 * 1024  # 600 MB safety cap
 

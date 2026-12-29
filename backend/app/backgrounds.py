@@ -240,6 +240,42 @@ def pick_random_background(exclude_url: str = "") -> dict[str, Any] | None:
     return random.choice(items)
 
 
+# Backwards-compatible mapping from v1.0.0 Pixabay filenames to v1.2.0 names
+LEGACY_VIDEO_ALIASES: dict[str, str] = {
+    "107308-676158771_medium.mp4": "purple-spiral-tunnel.mp4",
+    "12902-242487547_medium.mp4": "blue-grid-wave.mp4",
+    "150150-797999302_medium.mp4": "white-snow-particles.mp4",
+    "153957-806571952_medium.mp4": "pink-blue-fluid-wave.mp4",
+    "169630-841557065_medium.mp4": "fire-ice-ring-particles.mp4",
+    "20072-307163785_medium.mp4": "blue-ink-drop-white.mp4",
+    "202587-918431513_medium.mp4": "emerald-dot-wave.mp4",
+    "206846_medium.mp4": "purple-smoke-trails.mp4",
+    "214404_medium.mp4": "crimson-ember-smoke.mp4",
+    "219749_medium.mp4": "dark-amber-sparks.mp4",
+    "220232_medium.mp4": "golden-ember-dust.mp4",
+    "22908-331768732_medium.mp4": "deep-blue-ink-swirl.mp4",
+    "25696-352026473_medium.mp4": "starfield-warp-streaks.mp4",
+    "26097-357512275_medium.mp4": "gold-light-streaks-tunnel.mp4",
+    "26475-360248610_medium.mp4": "cyan-red-neon-corridor.mp4",
+    "27439-363642443_medium (1).mp4": "purple-gold-neon-corridor.mp4",
+    "27803-365891137_medium (1).mp4": "blazing-fire-flames.mp4",
+    "304019_medium.mp4": "calm-ocean-ripples.mp4",
+    "33628-397860881_medium.mp4": "amber-blue-cyber-tunnel.mp4",
+    "4382-178617337_medium.mp4": "soft-teal-gradient-glow.mp4",
+    "4760-179739327_medium.mp4": "minimal-falling-lines.mp4",
+    "48501-454713916_medium.mp4": "blue-sky-clouds.mp4",
+    "5192-183786490_medium.mp4": "warm-hexagon-bokeh.mp4",
+    "5200-183786525_medium.mp4": "teal-nebula-stars.mp4",
+    "53005-472531762_medium.mp4": "green-bokeh-glow.mp4",
+    "55859-504238916_medium.mp4": "multicolor-bokeh-bubbles.mp4",
+    "6266-190550868_medium.mp4": "teal-purple-silk-wave.mp4",
+    "63885-508273140_medium.mp4": "red-pink-neon-tunnel.mp4",
+    "65492-514501816_medium.mp4": "red-blue-kaleidoscope.mp4",
+    "65494-514501826_medium.mp4": "cyan-green-kaleidoscope.mp4",
+    "80310-572838324_medium.mp4": "amber-particle-burst.mp4",
+}
+
+
 def resolve_background_file(kind: str, filename: str) -> Path | None:
     if kind not in ("videos", "photos"):
         return None
@@ -253,6 +289,14 @@ def resolve_background_file(kind: str, filename: str) -> Path | None:
     except ValueError:
         return None
     if not target.exists() or not target.is_file() or target.suffix.lower() not in exts:
+        if kind == "videos" and filename in LEGACY_VIDEO_ALIASES:
+            alias_target = (folder / LEGACY_VIDEO_ALIASES[filename]).resolve()
+            try:
+                alias_target.relative_to(folder.resolve())
+            except ValueError:
+                return None
+            if alias_target.exists() and alias_target.is_file():
+                return alias_target
         return None
     return target
 

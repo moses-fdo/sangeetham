@@ -21,8 +21,8 @@ html[data-theme="dark"] {
   --border-focus: rgba(255, 255, 255, 0.42);
   --text: rgba(245, 247, 250, 0.94);
   --text-secondary: rgba(214, 220, 229, 0.68);
-  --text-tertiary: rgba(186, 194, 207, 0.5);
-  --text-muted: rgba(160, 170, 185, 0.4);
+  --text-tertiary: rgba(196, 204, 217, 0.64);
+  --text-muted: rgba(186, 194, 207, 0.64);
   --accent: #4aa399;
   --accent-hover: #5cb8ad;
   --accent-soft: rgba(74, 163, 153, 0.15);
@@ -51,6 +51,36 @@ html[data-theme="dark"] .vss-dialog,
 html[data-theme="dark"] #sg-modal-card,
 html[data-theme="dark"] #sg-wiz-card {
   background: var(--bg-panel) !important;
+}
+
+/* better-typography & better-ui: root smoothing, balanced headings, scroll containment */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .vss-title {
+  text-wrap: balance;
+}
+
+p, .vss-desc, .sg-wiz-desc {
+  text-wrap: pretty;
+}
+
+.vss-dialog,
+#sg-modal-card,
+#sg-wiz-card,
+.vss-body,
+.vss-sidebar,
+.sg-modal-body {
+  overscroll-behavior: contain;
+}
+
+.sg-no-transitions,
+.sg-no-transitions *,
+.sg-no-transitions *::before,
+.sg-no-transitions *::after {
+  transition: none !important;
 }
 
 html[data-theme="dark"] .dw-output-wrap,
@@ -95,10 +125,10 @@ html[data-theme="light"] {
   --text-secondary: #111111;
   --text-tertiary: #1f2937;
   --text-muted: #333333;
-  --accent: #2c7a72;
-  --accent-hover: #21615a;
-  --accent-soft: rgba(44, 122, 114, 0.14);
-  --accent-border: rgba(44, 122, 114, 0.42);
+  --accent: #266b64;
+  --accent-hover: #1e5650;
+  --accent-soft: rgba(38, 107, 100, 0.14);
+  --accent-border: rgba(38, 107, 100, 0.42);
   --accent-ink: #ffffff;
   --rec: #b91c1c;
   --rec-soft: rgba(185, 28, 28, 0.12);
