@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     title: "Sangeetham (சங்கீதம்) — Tamil Worship Lyrics & Bible Projection",
     description:
       "Search 7,781 Tamil songs and Bible verses by the words you remember—even in Tanglish. Built for pastors, worship teams, and church volunteers.",
-    images: ["/assets/operator-desk.webp"],
+    images: ["/assets/operator-desk-v2.webp"],
   },
 };
 

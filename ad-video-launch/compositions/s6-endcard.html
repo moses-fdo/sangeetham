@@ -1,0 +1,131 @@
+<template>
+  <style>
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Inter", sans-serif;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(94, 197, 182, 0.14) 0%, rgba(255, 255, 255, 0) 56%),
+        #ffffff;
+    }
+    .stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .rhythm-line {
+      position: absolute;
+      font-size: 82px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      white-space: nowrap;
+    }
+    .grad {
+      background: linear-gradient(135deg, #1f6e65 0%, #58c3b4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .ink {
+      color: #111817;
+    }
+    .endcard {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 26px;
+      opacity: 0;
+    }
+    .lockup {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+    .brand-icon {
+      width: 112px;
+      height: 112px;
+      border-radius: 28px;
+      box-shadow: 0 22px 54px rgba(31, 110, 101, 0.24);
+    }
+    .brand-word {
+      font-size: 98px;
+      font-weight: 700;
+      letter-spacing: -0.045em;
+      color: #111817;
+      line-height: 1;
+    }
+    .tagline {
+      font-size: 34px;
+      font-weight: 500;
+      color: #536663;
+      letter-spacing: -0.015em;
+    }
+    .cta-pill {
+      margin-top: 10px;
+      padding: 18px 42px;
+      border-radius: 999px;
+      background: #eaf6f4;
+      border: 1.5px solid rgba(61, 148, 136, 0.28);
+      font-size: 28px;
+      font-weight: 600;
+      color: #1f6e65;
+      letter-spacing: -0.01em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s6-endcard" data-width="1920" data-height="1080">
+    <div class="stage">
+      <div id="s6-rhythm" class="rhythm-line">
+        <span id="s6-w1" class="grad">Speak.</span>
+        <span id="s6-w2" class="grad">Search.</span>
+        <span id="s6-w3" class="ink">Project.</span>
+      </div>
+
+      <div id="s6-end" class="endcard">
+        <div class="lockup">
+          <img id="s6-logo" class="brand-icon" src="assets/images/icon-192.png" alt="Sangeetham" />
+          <div id="s6-word" class="brand-word">Sangeetham</div>
+        </div>
+        <div id="s6-tag" class="tagline">Worship projection that listens.</div>
+        <div id="s6-url" class="cta-pill">sangeetham-web.vercel.app</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#s6-rhythm", { autoAlpha: 1 });
+    gsap.set(["#s6-w1", "#s6-w2", "#s6-w3"], { autoAlpha: 0, y: 20 });
+    gsap.set("#s6-end", { autoAlpha: 0 });
+    gsap.set("#s6-logo", { scale: 0.65, rotation: -8 });
+    gsap.set("#s6-word", { x: -24, autoAlpha: 0 });
+    gsap.set(["#s6-tag", "#s6-url"], { y: 18, autoAlpha: 0 });
+
+    // 0.0 - 2.0 (global 27.0 - 29.0): Speak. Search. Project.
+    tl.to("#s6-w1", { autoAlpha: 1, y: 0, duration: 0.28, ease: "power3.out" }, 0.06);
+    tl.to("#s6-w2", { autoAlpha: 1, y: 0, duration: 0.28, ease: "power3.out" }, 0.64);
+    tl.to("#s6-w3", { autoAlpha: 1, y: 0, duration: 0.28, ease: "power3.out" }, 1.22);
+    tl.to("#s6-rhythm", { autoAlpha: 0, y: -22, duration: 0.26, ease: "power2.in" }, 1.88);
+
+    // 2.15 - 6.0 (global 29.15 - 33.0): Logo lockup held to the end
+    tl.to("#s6-end", { autoAlpha: 1, duration: 0.06 }, 2.14);
+    tl.to("#s6-logo", { scale: 1, rotation: 0, duration: 0.5, ease: "back.out(1.6)" }, 2.16);
+    tl.to("#s6-word", { autoAlpha: 1, x: 0, duration: 0.45, ease: "power3.out" }, 2.3);
+    tl.to("#s6-tag", { autoAlpha: 1, y: 0, duration: 0.38, ease: "power3.out" }, 2.58);
+    tl.to("#s6-url", { autoAlpha: 1, y: 0, duration: 0.38, ease: "power3.out" }, 2.8);
+
+    window.__timelines["s6-endcard"] = tl;
+  </script>
+</template>

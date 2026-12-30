@@ -1,0 +1,165 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Noto Sans Tamil";
+      src: url("assets/fonts/NotoSansTamil-Regular.ttf") format("truetype");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Inter", "Noto Sans Tamil", sans-serif;
+      background:
+        radial-gradient(circle at 50% 48%, rgba(94, 197, 182, 0.16) 0%, rgba(255, 255, 255, 0) 56%),
+        linear-gradient(180deg, #fafefd 0%, #f1f8f7 100%);
+    }
+    .stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 44px;
+    }
+    .headline {
+      font-size: 86px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      color: #111817;
+      text-align: center;
+    }
+    .grad {
+      background: linear-gradient(135deg, #1f6e65 0%, #52bfb0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    /* Animated voice waveform */
+    .wave {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      height: 110px;
+    }
+    .bar {
+      width: 14px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #5ec5b6 0%, #1f6e65 100%);
+      transform-origin: center center;
+    }
+    /* Projector frame popping in at 1.5s */
+    .projector {
+      position: relative;
+      width: 1160px;
+      height: 410px;
+      border-radius: 34px;
+      background: #0d1413;
+      border: 6px solid #ffffff;
+      box-shadow:
+        0 38px 96px rgba(17, 24, 23, 0.2),
+        0 0 0 1px rgba(17, 24, 23, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 46px 64px;
+      text-align: center;
+    }
+    .live-badge {
+      position: absolute;
+      top: 28px;
+      left: 32px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(61, 148, 136, 0.24);
+      border: 1.5px solid rgba(94, 197, 182, 0.65);
+      color: #8cece0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    .live-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #5ec5b6;
+      box-shadow: 0 0 12px #5ec5b6;
+    }
+    .proj-tamil {
+      font-family: "Noto Sans Tamil", "Inter", sans-serif;
+      font-size: 56px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: #ffffff;
+      text-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
+    }
+    .sub-head {
+      font-size: 58px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s1-hook" data-width="1920" data-height="1080">
+    <div class="stage">
+      <div id="s1-h1" class="headline">Sing a <span class="grad">line.</span></div>
+
+      <div id="s1-wave" class="wave">
+        <div class="bar" style="height: 36px"></div>
+        <div class="bar" style="height: 74px"></div>
+        <div class="bar" style="height: 98px"></div>
+        <div class="bar" style="height: 58px"></div>
+        <div class="bar" style="height: 106px"></div>
+        <div class="bar" style="height: 82px"></div>
+        <div class="bar" style="height: 44px"></div>
+        <div class="bar" style="height: 94px"></div>
+        <div class="bar" style="height: 62px"></div>
+      </div>
+
+      <div id="s1-proj" class="projector">
+        <div class="live-badge"><span class="live-dot"></span>LIVE</div>
+        <div class="proj-tamil">உம்மை அப்பான்னு<br />கூப்பிடத்தான் ஆசை</div>
+      </div>
+
+      <div id="s1-h2" class="sub-head grad">It's on screen.</div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+
+    gsap.set("#s1-h1", { autoAlpha: 0, y: 24 });
+    gsap.set("#s1-wave", { autoAlpha: 0, scaleY: 0.4 });
+    gsap.set("#s1-proj", { autoAlpha: 0, scale: 0.86, y: 36, position: "absolute" });
+    gsap.set("#s1-h2", { autoAlpha: 0, y: 22, position: "absolute", bottom: "130px" });
+
+    // 0.0 - 1.4: "Sing a line." + pulsing waveform
+    tl.to("#s1-h1", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 0.06);
+    tl.to("#s1-wave", { autoAlpha: 1, scaleY: 1, duration: 0.34, ease: "power3.out" }, 0.14);
+
+    const bars = document.querySelectorAll("#s1-wave .bar");
+    bars.forEach((b, i) => {
+      tl.to(b, { scaleY: 0.35 + ((i * 37) % 10) * 0.08, duration: 0.22, ease: "sine.inOut" }, 0.28 + i * 0.03);
+      tl.to(b, { scaleY: 1.15 - (i % 3) * 0.18, duration: 0.24, ease: "sine.inOut" }, 0.56 + i * 0.03);
+      tl.to(b, { scaleY: 0.5, duration: 0.22, ease: "sine.inOut" }, 0.88 + i * 0.03);
+    });
+
+    // Transition to LIVE projector at 1.48s
+    tl.to(["#s1-h1", "#s1-wave"], { autoAlpha: 0, y: -30, duration: 0.24, ease: "power2.in" }, 1.26);
+    tl.to("#s1-proj", { autoAlpha: 1, scale: 1, y: -36, duration: 0.46, ease: "back.out(1.4)" }, 1.42);
+    tl.to("#s1-h2", { autoAlpha: 1, y: 0, duration: 0.38, ease: "power3.out" }, 1.62);
+
+    window.__timelines["s1-hook"] = tl;
+  </script>
+</template>

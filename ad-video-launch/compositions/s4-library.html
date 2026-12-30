@@ -1,0 +1,290 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Noto Sans Tamil";
+      src: url("assets/fonts/NotoSansTamil-Regular.ttf") format("truetype");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Inter", "Noto Sans Tamil", sans-serif;
+      background:
+        radial-gradient(circle at 50% 44%, rgba(94, 197, 182, 0.14) 0%, rgba(255, 255, 255, 0) 58%),
+        #f7fbfa;
+    }
+    .header-wrap {
+      position: absolute;
+      top: 120px;
+      left: 0;
+      right: 0;
+      text-align: center;
+    }
+    .hdr-main {
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: #111817;
+    }
+    .hdr-sub {
+      margin-top: 10px;
+      font-size: 40px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      background: linear-gradient(135deg, #1f6e65 0%, #52bfb0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .search-stage {
+      position: absolute;
+      left: 50%;
+      top: 345px;
+      width: 1240px;
+      margin-left: -620px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .search-bar {
+      width: 100%;
+      height: 112px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 2.5px solid #3d9488;
+      box-shadow:
+        0 28px 70px rgba(31, 110, 101, 0.14),
+        0 0 0 8px rgba(94, 197, 182, 0.12);
+      display: flex;
+      align-items: center;
+      padding: 0 42px;
+      gap: 24px;
+    }
+    .search-icon {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      color: #2f8c80;
+    }
+    .search-text {
+      font-size: 40px;
+      font-weight: 600;
+      color: #111817;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+    }
+    .caret {
+      width: 4px;
+      height: 46px;
+      border-radius: 2px;
+      background: #3d9488;
+    }
+    .result-card {
+      position: absolute;
+      top: 144px;
+      left: 0;
+      right: 0;
+      padding: 40px 48px;
+      border-radius: 30px;
+      background: #ffffff;
+      border: 1.5px solid rgba(17, 24, 23, 0.08);
+      box-shadow: 0 34px 86px rgba(24, 64, 59, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 36px;
+    }
+    .res-left {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .res-kicker {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #2b887c;
+      text-transform: uppercase;
+    }
+    .res-tamil {
+      font-family: "Noto Sans Tamil", "Inter", sans-serif;
+      font-size: 42px;
+      font-weight: 700;
+      color: #111817;
+      line-height: 1.38;
+    }
+    .res-match {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 8px 18px;
+      border-radius: 12px;
+      background: #e1f4f1;
+      color: #1f6e65;
+      font-size: 26px;
+      font-weight: 600;
+    }
+    .res-ref {
+      font-size: 46px;
+      font-weight: 700;
+      color: #111817;
+      letter-spacing: -0.025em;
+    }
+    .res-verse {
+      font-size: 30px;
+      color: #3c4d4a;
+      line-height: 1.35;
+    }
+    .hl {
+      background: #dff3f0;
+      color: #1a665d;
+      padding: 2px 8px;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+    .proj-btn {
+      padding: 22px 42px;
+      border-radius: 20px;
+      background: #111817;
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 16px 34px rgba(17, 24, 23, 0.22);
+    }
+    .proj-btn.live {
+      background: linear-gradient(135deg, #1f6e65 0%, #52bfb0 100%);
+    }
+    .cursor {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      pointer-events: none;
+      filter: drop-shadow(0 12px 22px rgba(17, 24, 23, 0.28));
+      z-index: 40;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s4-library" data-width="1920" data-height="1080">
+    <!-- Headers -->
+    <div id="s4-hdr-1" class="header-wrap">
+      <div class="hdr-main">Don't know the title?</div>
+      <div class="hdr-sub">Search the lyrics.</div>
+    </div>
+    <div id="s4-hdr-2" class="header-wrap">
+      <div class="hdr-main">Forgot the reference?</div>
+      <div class="hdr-sub">Search the words.</div>
+    </div>
+
+    <!-- Clean Search Bar + Swapping Result Cards -->
+    <div class="search-stage">
+      <div class="search-bar">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.3-4.3"></path>
+        </svg>
+        <div id="s4-query" class="search-text"></div>
+        <div id="s4-caret" class="caret"></div>
+      </div>
+
+      <!-- Result 1: Tanglish search -> Tamil song -->
+      <div id="s4-res-1" class="result-card">
+        <div class="res-left">
+          <div class="res-kicker">Song Match</div>
+          <div class="res-tamil">உம்மை அப்பான்னு கூப்பிடத்தான் ஆசை</div>
+          <div class="res-match">Matched: appannu koopidathaan</div>
+        </div>
+        <div class="proj-btn">Project</div>
+      </div>
+
+      <!-- Result 2: Verse words -> Psalm 23:1 -->
+      <div id="s4-res-2" class="result-card">
+        <div class="res-left">
+          <div class="res-kicker">Bible Match</div>
+          <div class="res-ref">Psalm 23:1</div>
+          <div class="res-verse">The LORD <span class="hl">is my shepherd</span>; I shall not want.</div>
+        </div>
+        <div id="s4-proj-btn" class="proj-btn">Project</div>
+      </div>
+    </div>
+
+    <svg id="s4-cursor" class="cursor" viewBox="0 0 64 64" fill="none">
+      <path d="M16 10L48 33L32 36L25 51L16 10Z" fill="#FFFFFF" stroke="#111817" stroke-width="3.5" stroke-linejoin="round" />
+    </svg>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    const qEl = document.getElementById("s4-query");
+    const btn2 = document.getElementById("s4-proj-btn");
+
+    const q1 = "appannu koopidathaan";
+    const q2 = "is my shepherd";
+
+    gsap.set("#s4-hdr-1", { autoAlpha: 0, y: 18 });
+    gsap.set("#s4-hdr-2", { autoAlpha: 0, y: 18 });
+    gsap.set("#s4-res-1", { autoAlpha: 0, y: 26, scale: 0.96 });
+    gsap.set("#s4-res-2", { autoAlpha: 0, y: 26, scale: 0.96 });
+    gsap.set("#s4-cursor", { autoAlpha: 0, x: 1620, y: 780 });
+    qEl.textContent = "";
+
+    // Caret blink (deterministic)
+    for (let i = 0; i < 12; i++) {
+      tl.to("#s4-caret", { autoAlpha: i % 2 === 0 ? 0.15 : 1, duration: 0.25 }, i * 0.55);
+    }
+
+    // Beat 1 (0.0 - 3.5s | global 12.0 - 15.5s): Tanglish lyric search
+    tl.to("#s4-hdr-1", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 0.06);
+    const t1 = { n: 0 };
+    tl.to(
+      t1,
+      {
+        n: q1.length,
+        duration: 1.05,
+        ease: "none",
+        onUpdate: () => {
+          qEl.textContent = q1.slice(0, Math.round(t1.n));
+        },
+      },
+      0.48
+    );
+    tl.to("#s4-res-1", { autoAlpha: 1, y: 0, scale: 1, duration: 0.42, ease: "back.out(1.4)" }, 1.56);
+    tl.to(["#s4-hdr-1", "#s4-res-1"], { autoAlpha: 0, y: -18, duration: 0.26, ease: "power2.in" }, 3.22);
+
+    // Beat 2 (3.5 - 7.0s | global 15.5 - 19.0s): Verse-word search -> Psalm 23:1 + click Project
+    tl.call(() => { qEl.textContent = ""; }, null, 3.52);
+    tl.to("#s4-hdr-2", { autoAlpha: 1, y: 0, duration: 0.36, ease: "power3.out" }, 3.56);
+    const t2 = { n: 0 };
+    tl.to(
+      t2,
+      {
+        n: q2.length,
+        duration: 0.92,
+        ease: "none",
+        onUpdate: () => {
+          qEl.textContent = q2.slice(0, Math.round(t2.n));
+        },
+      },
+      3.92
+    );
+    tl.to("#s4-res-2", { autoAlpha: 1, y: 0, scale: 1, duration: 0.42, ease: "back.out(1.4)" }, 4.86);
+
+    // Cursor glides to Project button & clicks at local 5.8s (global 17.8s)
+    tl.to("#s4-cursor", { autoAlpha: 1, x: 1418, y: 604, duration: 0.56, ease: "power3.out" }, 5.2);
+    tl.to("#s4-cursor", { scale: 0.84, duration: 0.1, ease: "power2.in" }, 5.78);
+    tl.to("#s4-proj-btn", { scale: 0.92, duration: 0.1, ease: "power2.in" }, 5.78);
+    tl.call(() => {
+      btn2.classList.add("live");
+      btn2.textContent = "LIVE";
+    }, null, 5.88);
+    tl.to("#s4-proj-btn", { scale: 1.05, duration: 0.22, ease: "back.out(2)" }, 5.88);
+    tl.to("#s4-cursor", { scale: 1, duration: 0.2, ease: "power2.out" }, 5.9);
+
+    window.__timelines["s4-library"] = tl;
+  </script>
+</template>

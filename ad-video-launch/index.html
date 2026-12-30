@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sangeetham — Worship Projection That Listens</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face {
+        font-family: "Noto Sans Tamil";
+        src: url("assets/fonts/NotoSansTamil-Regular.ttf") format("truetype");
+        font-weight: 400 700;
+        font-style: normal;
+        font-display: swap;
+      }
+      :root {
+        --bg: #f7fbfa;
+        --bg-white: #ffffff;
+        --ink: #111817;
+        --ink-muted: #5d6e6b;
+        --teal: #3d9488;
+        --teal-dark: #1f6e65;
+        --teal-bright: #5ec5b6;
+        --teal-soft: #e3f4f1;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: var(--bg);
+        font-family: "Inter", "Noto Sans Tamil", sans-serif;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background:
+          radial-gradient(circle at 22% 18%, rgba(94, 197, 182, 0.14) 0%, rgba(247, 251, 250, 0) 48%),
+          radial-gradient(circle at 82% 78%, rgba(61, 148, 136, 0.12) 0%, rgba(247, 251, 250, 0) 50%),
+          linear-gradient(180deg, #fafefd 0%, #f3f9f8 100%);
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="root" data-width="1920" data-height="1080" data-duration="33" data-fps="30">
+      <!-- Music & Synced UI Sound Effects -->
+      <audio id="bg-music" class="clip" src="assets/audio/music.mp3" data-start="0" data-duration="33" data-volume="0.58" data-track-index="10"></audio>
+      <audio id="sfx-chime-hook" class="clip" src="assets/audio/sfx-chime.mp3" data-start="1.48" data-duration="0.55" data-volume="0.68" data-track-index="11"></audio>
+      <audio id="sfx-chime-song" class="clip" src="assets/audio/sfx-chime.mp3" data-start="5.2" data-duration="0.55" data-volume="0.62" data-track-index="11"></audio>
+      <audio id="sfx-whoosh-verse" class="clip" src="assets/audio/sfx-whoosh.mp3" data-start="7.4" data-duration="0.3" data-volume="0.48" data-track-index="12"></audio>
+      <audio id="sfx-chime-verse" class="clip" src="assets/audio/sfx-chime.mp3" data-start="9.6" data-duration="0.55" data-volume="0.64" data-track-index="11"></audio>
+      <audio id="sfx-keys-1" class="clip" src="assets/audio/sfx-keys.mp3" data-start="12.5" data-duration="0.9" data-volume="0.52" data-track-index="12"></audio>
+      <audio id="sfx-pop-1" class="clip" src="assets/audio/sfx-pop.mp3" data-start="13.6" data-duration="0.14" data-volume="0.58" data-track-index="11"></audio>
+      <audio id="sfx-keys-2" class="clip" src="assets/audio/sfx-keys.mp3" data-start="15.95" data-duration="0.9" data-volume="0.52" data-track-index="12"></audio>
+      <audio id="sfx-click-proj" class="clip" src="assets/audio/sfx-click.mp3" data-start="17.8" data-duration="0.08" data-volume="0.75" data-track-index="11"></audio>
+      <audio id="sfx-tap-next" class="clip" src="assets/audio/sfx-tap.mp3" data-start="21.5" data-duration="0.07" data-volume="0.8" data-track-index="11"></audio>
+      <audio id="sfx-pop-next" class="clip" src="assets/audio/sfx-pop.mp3" data-start="21.62" data-duration="0.14" data-volume="0.55" data-track-index="12"></audio>
+      <audio id="sfx-sweep-10k" class="clip" src="assets/audio/sfx-sweep.mp3" data-start="24.05" data-duration="0.9" data-volume="0.55" data-track-index="11"></audio>
+      <audio id="sfx-chime-end" class="clip" src="assets/audio/sfx-chime.mp3" data-start="29.05" data-duration="0.55" data-volume="0.45" data-track-index="11"></audio>
+
+      <!-- Scene 1: 0.0 - 3.0s | Hook: Sing a line -> LIVE projection -->
+      <div id="scene-hook" class="clip" data-start="0" data-duration="3.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s1-hook" data-composition-src="compositions/s1-hook.html" style="z-index: 1"></div>
+
+      <!-- Scene 2: 3.0 - 12.0s | Voice finds the song -> And the verse -->
+      <div id="scene-showcase" class="clip" data-start="3.0" data-duration="9.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s2-showcase" data-composition-src="compositions/s2-showcase.html" style="z-index: 2"></div>
+
+      <!-- Scene 3: 12.0 - 19.0s | Search lyrics (Tanglish -> Tamil) -> Search words (Psalm 23:1) -->
+      <div id="scene-library" class="clip" data-start="12.0" data-duration="7.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s4-library" data-composition-src="compositions/s4-library.html" style="z-index: 3"></div>
+
+      <!-- Scene 4: 19.0 - 24.0s | Control it from your phone -->
+      <div id="scene-live" class="clip" data-start="19.0" data-duration="5.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s5-live-cta" data-composition-src="compositions/s5-live-cta.html" style="z-index: 4"></div>
+
+      <!-- Scene 5: 24.0 - 27.0s | 10,000+ songs, ready. -->
+      <div id="scene-sync" class="clip" data-start="24.0" data-duration="3.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s3-sync" data-composition-src="compositions/s3-sync.html" style="z-index: 5"></div>
+
+      <!-- Scene 6: 27.0 - 33.0s | Speak. Search. Project. + End card -->
+      <div id="scene-endcard" class="clip" data-start="27.0" data-duration="6.0" data-track-index="1" data-track-kind="graphics" data-composition-id="s6-endcard" data-composition-src="compositions/s6-endcard.html" style="z-index: 6"></div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const rootTl = gsap.timeline({ paused: true });
+      rootTl.to({}, { duration: 33 });
+      window.__timelines["root"] = rootTl;
+    </script>
+  </body>
+</html>

@@ -1,0 +1,322 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Noto Sans Tamil";
+      src: url("assets/fonts/NotoSansTamil-Regular.ttf") format("truetype");
+      font-weight: 400 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      font-family: "Inter", "Noto Sans Tamil", sans-serif;
+      background:
+        radial-gradient(circle at 26% 52%, rgba(94, 197, 182, 0.14) 0%, rgba(255, 255, 255, 0) 52%),
+        #ffffff;
+    }
+    .top-label {
+      position: absolute;
+      top: 112px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 62px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: #111817;
+    }
+    .grad {
+      background: linear-gradient(135deg, #1f6e65 0%, #52bfb0 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .dual {
+      position: absolute;
+      left: 110px;
+      right: 110px;
+      top: 255px;
+      height: 640px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 64px;
+    }
+    .voice-card {
+      width: 680px;
+      height: 490px;
+      border-radius: 34px;
+      background: #f5fbfa;
+      border: 2px solid rgba(61, 148, 136, 0.18);
+      box-shadow: 0 28px 70px rgba(24, 64, 59, 0.1);
+      padding: 46px 48px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .vc-kicker {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 24px;
+      font-weight: 700;
+      color: #1f6e65;
+      letter-spacing: 0.02em;
+    }
+    .rec-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 999px;
+      background: #3d9488;
+      box-shadow: 0 0 14px rgba(61, 148, 136, 0.8);
+    }
+    .wave {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 92px;
+    }
+    .bar {
+      width: 12px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #5ec5b6 0%, #1f6e65 100%);
+      transform-origin: center center;
+    }
+    .transcript-box {
+      min-height: 150px;
+      border-radius: 22px;
+      background: #ffffff;
+      border: 1.5px solid rgba(17, 24, 23, 0.08);
+      padding: 26px 28px;
+      display: flex;
+      align-items: center;
+    }
+    .transcript {
+      font-size: 36px;
+      font-weight: 600;
+      line-height: 1.32;
+      color: #111817;
+      letter-spacing: -0.02em;
+    }
+    .projector {
+      position: relative;
+      flex: 1;
+      height: 490px;
+      border-radius: 34px;
+      background: #0d1413;
+      border: 6px solid #ffffff;
+      box-shadow:
+        0 38px 96px rgba(17, 24, 23, 0.22),
+        0 0 0 1px rgba(17, 24, 23, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 46px 56px;
+      text-align: center;
+      overflow: hidden;
+    }
+    .auto-badge {
+      position: absolute;
+      top: 28px;
+      left: 30px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(61, 148, 136, 0.26);
+      border: 1.5px solid rgba(94, 197, 182, 0.65);
+      color: #8cece0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .live-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #5ec5b6;
+    }
+    .proj-content {
+      position: absolute;
+      inset: 60px 56px 40px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+    }
+    .proj-tamil {
+      font-family: "Noto Sans Tamil", "Inter", sans-serif;
+      font-size: 50px;
+      font-weight: 600;
+      line-height: 1.48;
+      color: #ffffff;
+    }
+    .proj-ref {
+      font-size: 32px;
+      font-weight: 700;
+      color: #6ee0d0;
+      letter-spacing: 0.01em;
+    }
+    .proj-verse {
+      font-size: 46px;
+      font-weight: 600;
+      line-height: 1.32;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .proj-idle {
+      font-size: 30px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.42);
+    }
+    .arrow-mid {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58px;
+      height: 58px;
+      margin-left: -135px;
+      margin-top: -29px;
+      border-radius: 999px;
+      background: #3d9488;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 30px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(31, 110, 101, 0.35);
+      z-index: 15;
+    }
+  </style>
+
+  <div id="root" data-composition-id="s2-showcase" data-width="1920" data-height="1080">
+    <!-- Top headlines -->
+    <div id="s2-h1" class="top-label">Your <span class="grad">voice</span> finds the song.</div>
+    <div id="s2-h2" class="top-label">And the <span class="grad">verse.</span></div>
+
+    <div class="dual">
+      <!-- Left: Listening waveform + transcript -->
+      <div id="s2-left" class="voice-card">
+        <div class="vc-kicker"><span class="rec-dot"></span><span>LISTENING…</span></div>
+        <div class="wave">
+          <div class="bar" style="height: 30px"></div>
+          <div class="bar" style="height: 66px"></div>
+          <div class="bar" style="height: 88px"></div>
+          <div class="bar" style="height: 48px"></div>
+          <div class="bar" style="height: 92px"></div>
+          <div class="bar" style="height: 60px"></div>
+          <div class="bar" style="height: 78px"></div>
+          <div class="bar" style="height: 40px"></div>
+          <div class="bar" style="height: 82px"></div>
+          <div class="bar" style="height: 52px"></div>
+        </div>
+        <div class="transcript-box">
+          <div id="s2-tr-text" class="transcript">"vilagatha megam neer"</div>
+        </div>
+      </div>
+
+      <!-- Right: Auto-projecting screen -->
+      <div id="s2-right" class="projector">
+        <div id="s2-badge" class="auto-badge"><span class="live-dot"></span><span>AUTO-LIVE</span></div>
+        <div id="s2-idle" class="proj-content">
+          <div class="proj-idle">Waiting for match…</div>
+        </div>
+        <div id="s2-song" class="proj-content">
+          <div class="proj-tamil">விலகாத மேகம் நீர்<br />முன் செல்லும் மேகம் நீர்</div>
+        </div>
+        <div id="s2-verse" class="proj-content">
+          <div class="proj-ref">Psalm 23:1</div>
+          <div class="proj-verse">The LORD is my shepherd;<br />I shall not want.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+    const tr = document.getElementById("s2-tr-text");
+    const bars = document.querySelectorAll("#s2-left .bar");
+
+    const songText = '"vilagatha megam neer"';
+    const verseText = '"Psalm chapter 23, verse 1"';
+
+    gsap.set("#s2-h1", { autoAlpha: 0, y: 20 });
+    gsap.set("#s2-h2", { autoAlpha: 0, y: 20 });
+    gsap.set("#s2-left", { autoAlpha: 0, x: -40 });
+    gsap.set("#s2-right", { autoAlpha: 0, x: 40 });
+    gsap.set("#s2-badge", { autoAlpha: 0, scale: 0.8 });
+    gsap.set("#s2-song", { autoAlpha: 0, y: 24 });
+    gsap.set("#s2-verse", { autoAlpha: 0, y: 24 });
+    tr.textContent = "";
+
+    // Entrance (0.0 - 0.55)
+    tl.to("#s2-h1", { autoAlpha: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.06);
+    tl.to(["#s2-left", "#s2-right"], { autoAlpha: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.12);
+
+    // Beat 1 (0.4 - 4.5s | global 3.4 - 7.5s): Voice finds Tamil song
+    const sObj = { n: 0 };
+    tl.to(
+      sObj,
+      {
+        n: songText.length,
+        duration: 1.5,
+        ease: "none",
+        onUpdate: () => {
+          tr.textContent = songText.slice(0, Math.round(sObj.n));
+        },
+      },
+      0.55
+    );
+
+    // Waveform pulse throughout Beat 1 & Beat 2
+    for (let waveStep = 0; waveStep < 14; waveStep++) {
+      const t = 0.25 + waveStep * 0.58;
+      bars.forEach((b, i) => {
+        const s = 0.32 + (((i * 29 + waveStep * 17) % 10) * 0.085);
+        tl.to(b, { scaleY: s, duration: 0.28, ease: "sine.inOut" }, t + (i % 3) * 0.04);
+      });
+    }
+
+    // Match triggers at local 2.2s (global 5.2s)
+    tl.to("#s2-idle", { autoAlpha: 0, duration: 0.2, ease: "power2.in" }, 2.12);
+    tl.to("#s2-badge", { autoAlpha: 1, scale: 1, duration: 0.32, ease: "back.out(1.7)" }, 2.18);
+    tl.to("#s2-song", { autoAlpha: 1, y: 0, duration: 0.45, ease: "power3.out" }, 2.2);
+
+    // Beat 2 (4.5 - 9.0s | global 7.5 - 12.0s): "And the verse." -> Psalm 23:1
+    tl.to("#s2-h1", { autoAlpha: 0, y: -16, duration: 0.24, ease: "power2.in" }, 4.32);
+    tl.to("#s2-h2", { autoAlpha: 1, y: 0, duration: 0.38, ease: "power3.out" }, 4.55);
+    tl.to("#s2-song", { autoAlpha: 0, y: -20, duration: 0.24, ease: "power2.in" }, 4.4);
+    tl.to("#s2-idle", { autoAlpha: 1, duration: 0.2 }, 4.65);
+    tl.call(() => { tr.textContent = ""; }, null, 4.55);
+
+    const vObj = { n: 0 };
+    tl.to(
+      vObj,
+      {
+        n: verseText.length,
+        duration: 1.75,
+        ease: "none",
+        onUpdate: () => {
+          tr.textContent = verseText.slice(0, Math.round(vObj.n));
+        },
+      },
+      4.75
+    );
+
+    // Match triggers at local 6.6s (global 9.6s)
+    tl.to("#s2-idle", { autoAlpha: 0, duration: 0.2 }, 6.52);
+    tl.to("#s2-verse", { autoAlpha: 1, y: 0, duration: 0.45, ease: "power3.out" }, 6.6);
+    tl.fromTo("#s2-badge", { scale: 0.9 }, { scale: 1.06, duration: 0.22, ease: "back.out(2)" }, 6.6);
+    tl.to("#s2-badge", { scale: 1, duration: 0.2 }, 6.82);
+
+    window.__timelines["s2-showcase"] = tl;
+  </script>
+</template>

@@ -177,56 +177,82 @@ export default function HomePage() {
                 <AiChoiceCard />
               </Reveal>
 
-              {/* Bento Card: Phone Remote */}
+              {/* Bento Card: Phone Remote (Both Live Screens) */}
               <Reveal
                 delay={0.04}
-                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-cal-card sm:p-7"
+                className="overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-cal-card sm:p-8 lg:col-span-2"
               >
-                <div>
-                  <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink">
-                    Search &amp; control from any phone
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted sm:text-[0.95rem]">
-                    No app install required. Open the remote link on any phone
-                    on your church Wi-Fi, enter the 4-letter session code (or
-                    scan the QR code), and search songs, advance slides, or
-                    blank the screen from anywhere in the room.
-                  </p>
-                </div>
-                <div className="mt-6 flex justify-center rounded-xl border border-border bg-subtle px-6 pt-6">
-                  <Image
-                    src="/assets/remote-mobile.webp"
-                    alt="Sangeetham phone remote pairing screen"
-                    width={430}
-                    height={900}
-                    className="shot-outline h-[270px] w-auto rounded-t-[20px] object-cover object-top"
-                  />
+                <div className="grid gap-8 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink sm:text-[1.75rem]">
+                      Search &amp; control from any phone
+                    </h3>
+                    <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
+                      No app install required. Open the remote link on church
+                      Wi-Fi, switch between Song Mode and Bible Mode, tap
+                      Record for live voice following, browse every slide with
+                      clear <span className="font-medium text-ink">ON AIR</span>{" "}
+                      highlighting, or change backgrounds from anywhere in the
+                      room.
+                    </p>
+                    <p className="mt-4 text-sm text-muted">
+                      Left: Live remote controls · Right: Full slide deck view
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-subtle p-3 sm:gap-5 sm:p-5">
+                    <figure className="min-w-0">
+                      <Image
+                        src="/assets/remote-live.webp"
+                        alt="Sangeetham mobile remote showing Song Mode, Bible Mode, Record button, and Prev/Next slide controls"
+                        width={640}
+                        height={1235}
+                        className="shot-outline mx-auto h-auto w-full max-w-[260px] rounded-[20px]"
+                      />
+                    </figure>
+                    <figure className="min-w-0">
+                      <Image
+                        src="/assets/remote-slides.webp"
+                        alt="Sangeetham mobile remote slides deck with Slides, BG, and Display tabs and ON AIR chorus highlight"
+                        width={640}
+                        height={1233}
+                        className="shot-outline mx-auto h-auto w-full max-w-[260px] rounded-[20px]"
+                      />
+                    </figure>
+                  </div>
                 </div>
               </Reveal>
 
-              {/* Bento Card: Real Desktop Booth */}
+              {/* Bento Card: Real Desktop Booth (Full-Width Showcase) */}
               <Reveal
                 delay={0.08}
-                className="flex flex-col justify-between overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-cal-card sm:p-7"
+                className="overflow-hidden rounded-2xl border border-border bg-surface p-6 shadow-cal-card sm:p-8 lg:col-span-2"
               >
-                <div>
-                  <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink">
+                <div className="max-w-2xl">
+                  <h3 className="font-display text-2xl font-semibold tracking-[-0.02em] text-ink sm:text-[1.75rem]">
                     One calm window for the volunteer
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted sm:text-[0.95rem]">
-                    Song library, upcoming slides, 31 looping backgrounds, 372
-                    Tamil fonts, band notes, and live projector preview stay
-                    together in one screen. Import existing{" "}
-                    <span className="font-medium text-ink">.pptx</span> decks
-                    and legacy Bamini or LT-TM songs whenever you need.
+                  <p className="mt-2.5 text-[0.95rem] leading-relaxed text-muted">
+                    All{" "}
+                    <span className="font-medium text-ink tabular-nums">
+                      7,781
+                    </span>{" "}
+                    songs (
+                    <span className="tabular-nums">7,414</span> Tamil and{" "}
+                    <span className="tabular-nums">367</span> English),{" "}
+                    <span className="tabular-nums">35</span> looping video and
+                    photo backgrounds, live output, slide editing,{" "}
+                    <span className="font-medium text-ink">TA + EN</span>{" "}
+                    toggle, Lock, and band notes stay side by side in one clean
+                    workspace.
                   </p>
                 </div>
-                <div className="mt-6 overflow-hidden rounded-xl border border-border bg-subtle p-2.5">
+                <div className="mt-6 overflow-hidden rounded-xl border border-border bg-subtle p-2 sm:p-3">
                   <Image
-                    src="/assets/operator-desk.webp"
-                    alt="Actual Sangeetham desktop booth window"
-                    width={1400}
-                    height={875}
+                    src="/assets/operator-desk-v2.webp"
+                    alt="Sangeetham desktop booth showing 7,781 songs, golden bokeh video background behind Tamil lyrics, slide deck, looping backgrounds, and stage controls"
+                    width={1600}
+                    height={900}
                     className="shot-outline w-full rounded-lg"
                   />
                 </div>
